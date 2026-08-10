@@ -1694,6 +1694,59 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 10px;
 }
 
+.undo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent) 12%);
+  font-size: 12px;
+}
+
+.deleted-profiles {
+  margin-top: 16px;
+}
+
+.deleted-list,
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deleted-row,
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.deleted-row div,
+.backup-row div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.deleted-row strong,
+.backup-row strong {
+  font-size: 12px;
+}
+
+.deleted-row span,
+.backup-row span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .form-hint {
   margin: 0;
   color: var(--muted);

@@ -71,5 +71,17 @@ pub fn set_profile_token(
 #[tauri::command]
 pub fn delete_profile(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let mut db = lock_db(&state)?;
-    profile_service::delete_profile(&mut db, state.credentials.as_ref(), &id)
+    profile_service::delete_profile(&mut db, &id)
+}
+
+#[tauri::command]
+pub fn list_deleted_profiles(state: State<'_, AppState>) -> AppResult<Vec<ServerProfile>> {
+    let db = lock_db(&state)?;
+    profile_service::list_deleted_profiles(&db)
+}
+
+#[tauri::command]
+pub fn restore_profile(state: State<'_, AppState>, id: String) -> AppResult<ServerProfile> {
+    let mut db = lock_db(&state)?;
+    profile_service::restore_profile(&mut db, &id)
 }

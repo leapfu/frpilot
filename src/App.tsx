@@ -64,9 +64,11 @@ import {
   hideToTray,
   importCustomRuntime,
   isTauri,
+  listDeletedProfiles,
   listProfileSummaries,
   listRuntimeSummaries,
   quitApplication,
+  restoreProfile,
   setProfileToken,
   stopProfile,
   switchProfileRuntime,
@@ -146,6 +148,11 @@ function App() {
   } | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [deleteUndo, setDeleteUndo] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deletedProfiles, setDeletedProfiles] = useState<ServerProfile[]>([]);
   const [liveLogs, setLiveLogs] = useState<LogLineEvent[]>([]);
   const [showClosePrompt, setShowClosePrompt] = useState(false);
   const [appSettings, setAppSettings] = useState<AppSettings>({
@@ -180,16 +187,18 @@ function App() {
       return;
     }
 
-    const [profileSummaries, runtimeSummaries, logs, settings] =
+    const [profileSummaries, runtimeSummaries, logs, settings, deleted] =
       await Promise.all([
         listProfileSummaries(),
         listRuntimeSummaries(),
         loadRecentLogs(),
         getSettings(),
+        listDeletedProfiles().catch(() => [] as ServerProfile[]),
       ]);
     setProfiles(profileSummaries);
     setRuntimeList(runtimeSummaries.map(normalizeRuntime));
     setLiveLogs(logs);
+    setDeletedProfiles(deleted);
     setAppSettings({
       ...settings,
       theme: normalizeTheme(settings.theme),
@@ -225,6 +234,14 @@ function App() {
   } = useConnectionControls(setProfiles, refreshWorkspace);
 
   useLiveConnectionEvents(setProfiles, setSelectedProfile, setLiveLogs);
+
+  useEffect(() => {
+    if (!deleteUndo) {
+      return;
+    }
+    const timer = window.setTimeout(() => setDeleteUndo(null), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [deleteUndo]);
 
   useEffect(() => {
     applyResolvedTheme(normalizeTheme(appSettings.theme));
@@ -522,22 +539,62 @@ function App() {
     if (!editingProfile) {
       return;
     }
+    const deletedId = editingProfile.id;
+    const deletedName = editingProfile.name;
     setFormBusy(true);
     setFormError(null);
     try {
       if (
-        editingProfile &&
-        profiles.find((item) => item.id === editingProfile.id)?.state ===
-          "running"
+        profiles.find((item) => item.id === deletedId)?.state === "running"
       ) {
-        await stopProfileSafe(editingProfile.id);
+        await stopProfileSafe(deletedId);
       }
-      await deleteProfile(editingProfile.id);
+      await deleteProfile(deletedId);
       await refreshWorkspace();
       setEditingProfile(null);
       setSelectedProfile(null);
+      setDeleteUndo({ id: deletedId, name: deletedName });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleUndoDelete() {
+    if (!deleteUndo) {
+      return;
+    }
+    const id = deleteUndo.id;
+    setFormBusy(true);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中撤销删除");
+      }
+      await restoreProfile(id);
+      setDeleteUndo(null);
+      await refreshWorkspace();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleRestoreDeleted(id: string) {
+    setFormBusy(true);
+    setActionError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中恢复服务器");
+      }
+      await restoreProfile(id);
+      if (deleteUndo?.id === id) {
+        setDeleteUndo(null);
+      }
+      await refreshWorkspace();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setFormBusy(false);
     }
@@ -837,6 +894,19 @@ function App() {
                   {actionError || formError}
                 </p>
               )}
+              {deleteUndo && (
+                <div className="undo-banner" role="status">
+                  <span>已删除服务器「{deleteUndo.name}」</span>
+                  <button
+                    className="filter-button compact"
+                    type="button"
+                    disabled={formBusy}
+                    onClick={() => void handleUndoDelete()}
+                  >
+                    撤销
+                  </button>
+                </div>
+              )}
               <ServerSection
                 profiles={profiles}
                 busyProfileId={busyProfileId}
@@ -860,6 +930,19 @@ function App() {
                   {actionError || formError}
                 </p>
               )}
+              {deleteUndo && (
+                <div className="undo-banner" role="status">
+                  <span>已删除服务器「{deleteUndo.name}」</span>
+                  <button
+                    className="filter-button compact"
+                    type="button"
+                    disabled={formBusy}
+                    onClick={() => void handleUndoDelete()}
+                  >
+                    撤销
+                  </button>
+                </div>
+              )}
               <ServerSection
                 profiles={profiles}
                 busyProfileId={busyProfileId}
@@ -872,6 +955,40 @@ function App() {
                   setShowAddServer(true);
                 }}
               />
+              {liveMode && deletedProfiles.length > 0 && (
+                <section className="page-panel deleted-profiles">
+                  <div className="section-heading">
+                    <div>
+                      <span className="eyebrow">RECENTLY DELETED</span>
+                      <h2>最近删除</h2>
+                      <p>软删除的服务器可恢复，Token 与隧道会一并还原。</p>
+                    </div>
+                  </div>
+                  <div className="deleted-list">
+                    {deletedProfiles.map((profile) => (
+                      <div className="deleted-row" key={profile.id}>
+                        <div>
+                          <strong>{profile.name}</strong>
+                          <span>
+                            {profile.serverAddr}:{profile.serverPort}
+                            {profile.deletedAt
+                              ? ` · ${new Date(profile.deletedAt).toLocaleString()}`
+                              : ""}
+                          </span>
+                        </div>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={formBusy}
+                          onClick={() => void handleRestoreDeleted(profile.id)}
+                        >
+                          恢复
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
 
@@ -896,7 +1013,7 @@ function App() {
                   }}
                 >
                   <Plus size={15} />
-                  添加 TCP
+                  添加隧道
                 </button>
               </div>
 

@@ -137,25 +137,36 @@ pub fn set_profile_token(
     Ok(profile)
 }
 
-pub fn delete_profile(
-    db: &mut Database,
-    credentials: &dyn CredentialStore,
-    id: &str,
-) -> AppResult<()> {
-    let profile = get_profile(db, id)?;
-    let credential_id = profile.credential_id.clone();
+pub fn delete_profile(db: &mut Database, id: &str) -> AppResult<()> {
+    // Soft-delete only — keep credentials so undo/restore can reconnect.
+    let _profile = get_profile(db, id)?;
 
     let tx = db.connection().unchecked_transaction()?;
     proxy_repo::soft_delete_by_profile(&tx, id)?;
     profile_repo::soft_delete(&tx, id)?;
     tx.commit()?;
+    Ok(())
+}
 
-    if let Some(credential_id) = credential_id {
-        let _ = credentials.delete(&credential_id);
-        let _ = credential_repo::delete(db.connection(), &credential_id);
+pub fn list_deleted_profiles(db: &Database) -> AppResult<Vec<ServerProfile>> {
+    profile_repo::list_deleted(db.connection())
+}
+
+pub fn restore_profile(db: &mut Database, id: &str) -> AppResult<ServerProfile> {
+    let profile = profile_repo::get_any(db.connection(), id)?
+        .ok_or_else(|| AppError::NotFound(format!("profile not found: {id}")))?;
+    if profile.deleted_at.is_none() {
+        return Err(AppError::Validation(format!(
+            "profile is not deleted: {id}"
+        )));
     }
 
-    Ok(())
+    let tx = db.connection().unchecked_transaction()?;
+    proxy_repo::restore_by_profile(&tx, id)?;
+    profile_repo::restore(&tx, id)?;
+    tx.commit()?;
+
+    get_profile(db, id)
 }
 
 fn store_token(
@@ -322,8 +333,20 @@ mod tests {
         )
         .unwrap();
 
-        delete_profile(&mut db, &credentials, &created.id).unwrap();
+        delete_profile(&mut db, &created.id).unwrap();
         assert!(list_profiles(&db).unwrap().is_empty());
+        assert_eq!(list_deleted_profiles(&db).unwrap().len(), 1);
+        let credential_id = created.credential_id.as_deref().unwrap();
+        assert!(!credentials.get(credential_id).unwrap().expose_secret().is_empty());
+
+        let restored = restore_profile(&mut db, &created.id).unwrap();
+        assert!(restored.deleted_at.is_none());
+        assert_eq!(list_profiles(&db).unwrap().len(), 1);
+        assert!(list_deleted_profiles(&db).unwrap().is_empty());
+        assert_eq!(
+            proxy_service::list_proxies(&db, &created.id).unwrap().len(),
+            1
+        );
     }
 
     #[test]

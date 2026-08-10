@@ -1,6 +1,6 @@
 use tauri::State;
 
-use crate::application::config_service;
+use crate::application::config_service::{self, ConfigBackupInfo, ConfigRestoreResult};
 use crate::commands::{lock_db, AppState};
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::AppResult;
@@ -26,4 +26,23 @@ pub fn verify_and_save_profile_config(
         &state.app_data_dir,
         &profile_id,
     )
+}
+
+#[tauri::command]
+pub fn list_config_backups(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> AppResult<Vec<ConfigBackupInfo>> {
+    let db = lock_db(&state)?;
+    config_service::list_config_backups(&db, &state.app_data_dir, &profile_id)
+}
+
+#[tauri::command]
+pub fn restore_config_backup(
+    state: State<'_, AppState>,
+    profile_id: String,
+    file_name: String,
+) -> AppResult<ConfigRestoreResult> {
+    let db = lock_db(&state)?;
+    config_service::restore_config_backup(&db, &state.app_data_dir, &profile_id, &file_name)
 }

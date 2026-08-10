@@ -111,6 +111,64 @@ pub fn soft_delete(conn: &Connection, id: &str) -> AppResult<()> {
     Ok(())
 }
 
+pub fn restore(conn: &Connection, id: &str) -> AppResult<()> {
+    let now = now_rfc3339();
+    let changed = conn.execute(
+        "
+        UPDATE profiles
+        SET deleted_at = NULL, updated_at = ?2
+        WHERE id = ?1 AND deleted_at IS NOT NULL
+        ",
+        params![id, now],
+    )?;
+
+    if changed == 0 {
+        return Err(AppError::NotFound(format!(
+            "deleted profile not found: {id}"
+        )));
+    }
+
+    Ok(())
+}
+
+pub fn get_any(conn: &Connection, id: &str) -> AppResult<Option<ServerProfile>> {
+    conn.query_row(
+        "
+        SELECT
+            id, name, server_addr, server_port, auth_type, credential_id,
+            runtime_policy, runtime_id, auto_start, start_delay_seconds,
+            connect_timeout_seconds, reconnect_enabled, note, config_revision,
+            created_at, updated_at, deleted_at
+        FROM profiles
+        WHERE id = ?1
+        ",
+        params![id],
+        map_profile,
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+pub fn list_deleted(conn: &Connection) -> AppResult<Vec<ServerProfile>> {
+    let mut stmt = conn.prepare(
+        "
+        SELECT
+            id, name, server_addr, server_port, auth_type, credential_id,
+            runtime_policy, runtime_id, auto_start, start_delay_seconds,
+            connect_timeout_seconds, reconnect_enabled, note, config_revision,
+            created_at, updated_at, deleted_at
+        FROM profiles
+        WHERE deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC
+        ",
+    )?;
+
+    let rows = stmt
+        .query_map([], map_profile)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 pub fn get_active(conn: &Connection, id: &str) -> AppResult<Option<ServerProfile>> {
     conn.query_row(
         "

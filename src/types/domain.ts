@@ -237,6 +237,21 @@ export interface ConfigVerifyResult {
   rawOutput: string;
 }
 
+export interface ConfigBackupInfo {
+  profileId: string;
+  fileName: string;
+  path: string;
+  sizeBytes: number;
+  modifiedAt?: string | null;
+}
+
+export interface ConfigRestoreResult {
+  profileId: string;
+  restoredFrom: string;
+  configPath: string;
+  message: string;
+}
+
 export interface HostTarget {
   platform: string;
   architecture: string;

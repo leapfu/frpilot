@@ -5,6 +5,8 @@ import type {
   BatchConnectionResult,
   ConfigPreview,
   ConfigVerifyResult,
+  ConfigBackupInfo,
+  ConfigRestoreResult,
   ConnectionSnapshot,
   CreateProfileRequest,
   CreateProxyRequest,
@@ -115,6 +117,16 @@ export async function deleteProfile(id: string): Promise<void> {
   return invoke<void>("delete_profile", { id });
 }
 
+export async function listDeletedProfiles(): Promise<ServerProfile[]> {
+  requireTauri();
+  return invoke<ServerProfile[]>("list_deleted_profiles");
+}
+
+export async function restoreProfile(id: string): Promise<ServerProfile> {
+  requireTauri();
+  return invoke<ServerProfile>("restore_profile", { id });
+}
+
 export async function listProxies(profileId: string): Promise<ProxyRecord[]> {
   requireTauri();
   return invoke<ProxyRecord[]>("list_proxies", { profileId });
@@ -197,6 +209,24 @@ export async function verifyAndSaveProfileConfig(
   requireTauri();
   return invoke<ConfigVerifyResult>("verify_and_save_profile_config", {
     profileId,
+  });
+}
+
+export async function listConfigBackups(
+  profileId: string,
+): Promise<ConfigBackupInfo[]> {
+  requireTauri();
+  return invoke<ConfigBackupInfo[]>("list_config_backups", { profileId });
+}
+
+export async function restoreConfigBackup(
+  profileId: string,
+  fileName: string,
+): Promise<ConfigRestoreResult> {
+  requireTauri();
+  return invoke<ConfigRestoreResult>("restore_config_backup", {
+    profileId,
+    fileName,
   });
 }
 

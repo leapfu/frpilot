@@ -3,11 +3,14 @@ import { Plus, ShieldCheck, X } from "lucide-react";
 import {
   getProfile,
   isTauri,
+  listConfigBackups,
   listProxies,
   previewProfileConfig,
+  restoreConfigBackup,
   verifyAndSaveProfileConfig,
 } from "../lib/tauri";
 import type {
+  ConfigBackupInfo,
   ConfigPreview,
   ConfigVerifyResult,
   ProxyRecord,
@@ -38,8 +41,10 @@ export function ProfileDetailDrawer({
   const [verifyResult, setVerifyResult] = useState<ConfigVerifyResult | null>(
     null,
   );
+  const [backups, setBackups] = useState<ConfigBackupInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,12 +53,17 @@ export function ProfileDetailDrawer({
       if (!isTauri()) {
         setProxies([]);
         setPreview(null);
+        setBackups([]);
         return;
       }
       try {
-        const [proxyList] = await Promise.all([listProxies(profile.id)]);
+        const [proxyList, backupList] = await Promise.all([
+          listProxies(profile.id),
+          listConfigBackups(profile.id).catch(() => [] as ConfigBackupInfo[]),
+        ]);
         if (!cancelled) {
           setProxies(proxyList);
+          setBackups(backupList);
           setError(null);
         }
       } catch (loadError) {
@@ -79,14 +89,11 @@ export function ProfileDetailDrawer({
     setBusy(true);
     setError(null);
     try {
-      const result = await previewProfileConfig(profile.id);
-      setPreview(result);
-      setVerifyResult(null);
+      const next = await previewProfileConfig(profile.id);
+      setPreview(next);
     } catch (previewError) {
       setError(
-        previewError instanceof Error
-          ? previewError.message
-          : String(previewError),
+        previewError instanceof Error ? previewError.message : String(previewError),
       );
     } finally {
       setBusy(false);
@@ -106,10 +113,45 @@ export function ProfileDetailDrawer({
       setVerifyResult(result);
       if (!result.valid) {
         setError(result.message);
+      } else {
+        const backupList = await listConfigBackups(profile.id).catch(
+          () => [] as ConfigBackupInfo[],
+        );
+        setBackups(backupList);
       }
     } catch (verifyError) {
       setError(
         verifyError instanceof Error ? verifyError.message : String(verifyError),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRestoreBackup(fileName: string) {
+    if (!isTauri()) {
+      setError("请在桌面应用中恢复配置");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setRestoreMessage(null);
+    try {
+      const result = await restoreConfigBackup(profile.id, fileName);
+      setRestoreMessage(result.message);
+      const backupList = await listConfigBackups(profile.id).catch(
+        () => [] as ConfigBackupInfo[],
+      );
+      setBackups(backupList);
+      const next = await previewProfileConfig(profile.id).catch(() => null);
+      if (next) {
+        setPreview(next);
+      }
+    } catch (restoreError) {
+      setError(
+        restoreError instanceof Error
+          ? restoreError.message
+          : String(restoreError),
       );
     } finally {
       setBusy(false);
@@ -157,16 +199,14 @@ export function ProfileDetailDrawer({
           </button>
         </div>
 
-        <div className="drawer-runtime">
-          <span>当前运行时</span>
-          <strong>frpc v{profile.runtimeVersion}</strong>
-          <small>{profile.runtimeSource}</small>
-        </div>
-
         <div className="drawer-section">
           <div className="section-heading compact-heading">
             <h3>隧道</h3>
-            <button className="filter-button compact" type="button" onClick={onAddTunnel}>
+            <button
+              className="filter-button compact"
+              type="button"
+              onClick={onAddTunnel}
+            >
               <Plus size={14} />
               添加
             </button>
@@ -230,7 +270,43 @@ export function ProfileDetailDrawer({
                 : verifyResult.message}
             </p>
           )}
+          {restoreMessage && <p className="verify-ok">{restoreMessage}</p>}
         </div>
+
+        {liveMode && (
+          <div className="drawer-section">
+            <div className="section-heading compact-heading">
+              <h3>配置备份</h3>
+            </div>
+            {backups.length === 0 ? (
+              <p className="form-hint">暂无备份。验证并保存配置后会自动生成。</p>
+            ) : (
+              <div className="backup-list">
+                {backups.map((backup) => (
+                  <div className="backup-row" key={backup.fileName}>
+                    <div>
+                      <strong className="mono-cell">{backup.fileName}</strong>
+                      <span>
+                        {(backup.sizeBytes / 1024).toFixed(1)} KB
+                        {backup.modifiedAt
+                          ? ` · ${new Date(backup.modifiedAt).toLocaleString()}`
+                          : ""}
+                      </span>
+                    </div>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRestoreBackup(backup.fileName)}
+                    >
+                      恢复
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="drawer-section drawer-note">
           <h3>数据来源</h3>

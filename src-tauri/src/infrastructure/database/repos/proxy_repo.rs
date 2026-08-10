@@ -99,6 +99,19 @@ pub fn soft_delete_by_profile(conn: &Connection, profile_id: &str) -> AppResult<
     Ok(())
 }
 
+pub fn restore_by_profile(conn: &Connection, profile_id: &str) -> AppResult<()> {
+    let now = now_rfc3339();
+    conn.execute(
+        "
+        UPDATE proxies
+        SET deleted_at = NULL, updated_at = ?2
+        WHERE profile_id = ?1 AND deleted_at IS NOT NULL
+        ",
+        params![profile_id, now],
+    )?;
+    Ok(())
+}
+
 pub fn get_active(conn: &Connection, id: &str) -> AppResult<Option<ProxyRecord>> {
     conn.query_row(
         "
