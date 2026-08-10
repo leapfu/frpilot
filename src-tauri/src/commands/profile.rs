@@ -1,5 +1,8 @@
-use tauri::State;
+use tauri::{AppHandle, State};
 
+use crate::application::runtime_switch_service::{
+    self, SwitchProfileRuntimeRequest, SwitchProfileRuntimeResult,
+};
 use crate::application::profile_service;
 use crate::commands::{lock_db, AppState};
 use crate::domain::profile::{CreateProfileRequest, ServerProfile, UpdateProfileRequest};
@@ -34,6 +37,25 @@ pub fn update_profile(
 ) -> AppResult<ServerProfile> {
     let db = lock_db(&state)?;
     profile_service::update_profile(&db, &id, request)
+}
+
+#[tauri::command]
+pub fn switch_profile_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    request: SwitchProfileRuntimeRequest,
+) -> AppResult<SwitchProfileRuntimeResult> {
+    let db = lock_db(&state)?;
+    runtime_switch_service::switch_profile_runtime(
+        &app,
+        &db,
+        state.credentials.as_ref(),
+        &state.app_data_dir,
+        &state.processes,
+        &id,
+        request,
+    )
 }
 
 #[tauri::command]

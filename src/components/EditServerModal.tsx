@@ -182,6 +182,13 @@ export function EditServerModal({
               </select>
             </label>
           )}
+          {(runtimePolicy !== profile.runtimePolicy ||
+            (runtimePolicy === "pinned" &&
+              runtimeId !== (profile.runtimeId ?? ""))) && (
+            <p className="form-hint">
+              保存时会用目标运行时验证配置；若服务器正在连接会短暂重连，失败将自动回滚。
+            </p>
+          )}
           <label className="checkbox-row">
             <input
               type="checkbox"

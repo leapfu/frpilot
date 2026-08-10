@@ -18,6 +18,8 @@ import type {
   DiscoveredSystemRuntime,
   ServerProfile,
   ServerProfileSummary,
+  SwitchProfileRuntimeRequest,
+  SwitchProfileRuntimeResult,
   UpdateProfileRequest,
   UpdateSettingsRequest,
   UpdateTcpProxyRequest,
@@ -85,6 +87,17 @@ export async function updateProfile(
 ): Promise<ServerProfile> {
   requireTauri();
   return invoke<ServerProfile>("update_profile", { id, request });
+}
+
+export async function switchProfileRuntime(
+  id: string,
+  request: SwitchProfileRuntimeRequest,
+): Promise<SwitchProfileRuntimeResult> {
+  requireTauri();
+  return invoke<SwitchProfileRuntimeResult>("switch_profile_runtime", {
+    id,
+    request,
+  });
 }
 
 export async function setProfileToken(

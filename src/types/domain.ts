@@ -122,6 +122,23 @@ export interface UpdateProfileRequest {
   credentialId?: string | null;
 }
 
+export interface SwitchProfileRuntimeRequest {
+  runtimePolicy: RuntimePolicy;
+  runtimeId?: string | null;
+}
+
+export interface SwitchProfileRuntimeResult {
+  profile: ServerProfile;
+  previousRuntimeId: string | null;
+  previousRuntimeVersion: string | null;
+  targetRuntimeId: string;
+  targetRuntimeVersion: string;
+  wasRunning: boolean;
+  rolledBack: boolean;
+  restarted: boolean;
+  message: string;
+}
+
 export type ProxyType = "tcp" | "udp" | "http" | "https";
 
 export interface ProxyRecord {

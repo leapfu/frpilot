@@ -97,6 +97,11 @@ pub fn verify_and_save_config(
     profile.runtime_id = Some(runtime.id.clone());
     profile.updated_at = now_rfc3339();
     profile_repo::update(db.connection(), &profile)?;
+    crate::application::runtime_switch_service::prune_config_backups(
+        app_data_dir,
+        profile_id,
+        5,
+    );
 
     Ok(ConfigVerifyResult {
         valid: true,

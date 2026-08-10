@@ -1656,6 +1656,13 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 10px;
 }
 
+.form-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;

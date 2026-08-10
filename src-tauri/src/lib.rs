@@ -183,6 +183,7 @@ pub fn run() {
             commands::profile::get_profile,
             commands::profile::create_profile,
             commands::profile::update_profile,
+            commands::profile::switch_profile_runtime,
             commands::profile::set_profile_token,
             commands::profile::delete_profile,
             commands::proxy::list_proxies,

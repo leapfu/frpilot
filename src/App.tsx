@@ -68,6 +68,7 @@ import {
   quitApplication,
   setProfileToken,
   stopProfile,
+  switchProfileRuntime,
   updateProfile,
   updateSettings,
   updateTcpProxy,
@@ -478,12 +479,14 @@ function App() {
     setFormBusy(true);
     setFormError(null);
     try {
+      const runtimeChanged =
+        input.runtimePolicy !== editingProfile.runtimePolicy ||
+        (input.runtimeId ?? null) !== (editingProfile.runtimeId ?? null);
+
       await updateProfile(editingProfile.id, {
         name: input.name,
         serverAddr: input.serverAddr,
         serverPort: input.serverPort,
-        runtimePolicy: input.runtimePolicy,
-        runtimeId: input.runtimeId,
         autoStart: input.autoStart,
         startDelaySeconds: input.startDelaySeconds,
         reconnectEnabled: input.reconnectEnabled,
@@ -492,7 +495,20 @@ function App() {
       if (input.token) {
         await setProfileToken(editingProfile.id, input.token);
       }
-      await refreshWorkspace();
+      if (runtimeChanged) {
+        const result = await switchProfileRuntime(editingProfile.id, {
+          runtimePolicy: input.runtimePolicy,
+          runtimeId: input.runtimeId,
+        });
+        await refreshWorkspace();
+        if (result.rolledBack) {
+          setFormError(result.message);
+          return;
+        }
+        setActionError(null);
+      } else {
+        await refreshWorkspace();
+      }
       setEditingProfile(null);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
