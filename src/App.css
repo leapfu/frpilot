@@ -1054,6 +1054,103 @@ input[type="number"]::-webkit-inner-spin-button {
 .source-bundled { color: #08785e; background: var(--status-running-bg); }
 .source-official { color: var(--source-official-fg); background: var(--source-official-bg); }
 .source-custom { color: #725fc0; background: var(--violet-soft); }
+.source-system { color: var(--blue); background: var(--blue-soft); }
+
+.discovered-runtime-block {
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.discovered-runtime-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.discovered-runtime-header strong {
+  display: block;
+  font-size: 13px;
+}
+
+.discovered-runtime-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.discovered-runtime-empty,
+.discovered-runtime-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.discovered-runtime-hint {
+  margin-top: 12px;
+}
+
+.discovered-runtime-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.discovered-runtime-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--panel-muted);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.discovered-runtime-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.discovered-runtime-meta strong {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+
+.discovered-runtime-meta small {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.discovered-runtime-meta code {
+  flex: 1 1 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discovered-imported {
+  color: var(--green-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.runtime-inline-error {
+  margin: 0 0 12px;
+}
+
 .runtime-environment { display: flex; align-items: center; gap: 5px; color: #4e5f64; }
 .runtime-environment small { margin-left: 4px; color: var(--faint); }
 .verified-state { display: flex; align-items: center; gap: 5px; color: #138469; }

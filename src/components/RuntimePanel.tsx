@@ -1,5 +1,5 @@
-import { Check, Download, HardDrive, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import type { RuntimeSummary } from "../types/domain";
+import { Check, Download, HardDrive, Plus, RefreshCcw, ShieldCheck, Trash2 } from "lucide-react";
+import type { DiscoveredSystemRuntime, RuntimeSummary } from "../types/domain";
 
 const sourceLabels: Record<RuntimeSummary["source"], string> = {
   bundled: "内置",
@@ -7,22 +7,45 @@ const sourceLabels: Record<RuntimeSummary["source"], string> = {
   custom: "自定义",
 };
 
+const sourceHintLabels: Record<string, string> = {
+  path: "PATH",
+  homebrew: "Homebrew",
+  scoop: "Scoop",
+  chocolatey: "Chocolatey",
+  "program-files": "Program Files",
+  system: "本机",
+};
+
 export function RuntimePanel({
   runtimes,
+  discovered = [],
+  discovering = false,
+  importingPath = null,
+  error = null,
   onImport,
   onBrowseOfficial,
+  onRefreshDiscovered,
+  onImportDiscovered,
 }: {
   runtimes: RuntimeSummary[];
+  discovered?: DiscoveredSystemRuntime[];
+  discovering?: boolean;
+  importingPath?: string | null;
+  error?: string | null;
   onImport?: () => void;
   onBrowseOfficial?: () => void;
+  onRefreshDiscovered?: () => void;
+  onImportDiscovered?: (path: string) => void;
 }) {
+  const pendingDiscovered = discovered.filter((item) => !item.alreadyImported);
+
   return (
     <section className="runtime-panel">
       <div className="section-heading runtime-heading">
         <div>
           <span className="eyebrow">RUNTIME LIBRARY</span>
           <h2>frpc 运行时</h2>
-          <p>自动识别本机平台，可从官方仓库下载或导入自定义版本。</p>
+          <p>自动识别本机平台与已安装版本，也可下载官方包或导入自定义路径。</p>
         </div>
         <div className="heading-actions">
           <button className="secondary-button" type="button" onClick={onImport}>
@@ -36,10 +59,73 @@ export function RuntimePanel({
         </div>
       </div>
 
+      {error && <p className="form-error runtime-inline-error">{error}</p>}
+
+      <div className="discovered-runtime-block">
+        <div className="discovered-runtime-header">
+          <div>
+            <strong>本机已安装</strong>
+            <p>扫描 PATH 与常见安装目录（Windows / macOS）。</p>
+          </div>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={onRefreshDiscovered}
+            disabled={discovering}
+          >
+            <RefreshCcw size={15} />
+            {discovering ? "扫描中…" : "重新扫描"}
+          </button>
+        </div>
+
+        {discovering && discovered.length === 0 ? (
+          <p className="discovered-runtime-empty">正在扫描本机 frpc…</p>
+        ) : discovered.length === 0 ? (
+          <p className="discovered-runtime-empty">
+            未发现本机 frpc。可下载官方版本，或手动导入自定义路径。
+          </p>
+        ) : (
+          <div className="discovered-runtime-list" role="list">
+            {discovered.map((item) => (
+              <div className="discovered-runtime-item" role="listitem" key={item.path}>
+                <div className="discovered-runtime-meta">
+                  <strong>v{item.version}</strong>
+                  <span className="source-chip source-system">
+                    {sourceHintLabels[item.sourceHint] ?? item.sourceHint}
+                  </span>
+                  <small>
+                    {item.platform} · {item.architecture}
+                  </small>
+                  <code title={item.path}>{item.path}</code>
+                </div>
+                {item.alreadyImported ? (
+                  <span className="discovered-imported">已导入</span>
+                ) : (
+                  <button
+                    className="primary-button"
+                    type="button"
+                    disabled={importingPath === item.path}
+                    onClick={() => onImportDiscovered?.(item.path)}
+                  >
+                    {importingPath === item.path ? "导入中…" : "一键导入"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {pendingDiscovered.length > 0 && (
+          <p className="discovered-runtime-hint">
+            导入后会复制到应用受管目录，不直接依赖系统路径。
+          </p>
+        )}
+      </div>
+
       {runtimes.length === 0 ? (
         <div className="empty-state">
-          <strong>还没有运行时</strong>
-          <p>先下载官方 frpc，或导入本机已有可执行文件。</p>
+          <strong>还没有受管运行时</strong>
+          <p>可一键导入上方检测到的本机版本，或下载官方包 / 手动指定路径。</p>
           <div className="heading-actions">
             <button className="secondary-button" type="button" onClick={onImport}>
               <Plus size={16} />

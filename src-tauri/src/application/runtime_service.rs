@@ -6,11 +6,12 @@ use uuid::Uuid;
 
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{
-    RuntimeProbeRequest, RuntimeRecord, RuntimeSource, VerificationState,
+    DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord, RuntimeSource,
+    VerificationState,
 };
 use crate::domain::views::{runtime_summary, RuntimeSummaryView};
 use crate::error::{AppError, AppResult};
-use crate::frpc::runtime_probe;
+use crate::frpc::{runtime_discover, runtime_probe};
 use crate::infrastructure::database::{runtime_repo, Database};
 use crate::infrastructure::official_releases;
 use crate::infrastructure::paths;
@@ -24,6 +25,11 @@ pub fn list_runtime_summaries(db: &Database) -> AppResult<Vec<RuntimeSummaryView
         summaries.push(runtime_summary(&runtime, count));
     }
     Ok(summaries)
+}
+
+pub fn discover_system_runtimes(db: &Database) -> AppResult<Vec<DiscoveredSystemRuntime>> {
+    let installed = runtime_repo::list(db.connection())?;
+    Ok(runtime_discover::discover_system_runtimes(&installed))
 }
 
 pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {

@@ -191,6 +191,7 @@ pub fn run() {
             commands::proxy::update_tcp_proxy,
             commands::proxy::delete_proxy,
             commands::runtime::list_runtimes,
+            commands::runtime::discover_system_runtimes,
             commands::runtime::import_custom_runtime,
             commands::runtime::list_official_releases,
             commands::runtime::download_official_runtime,

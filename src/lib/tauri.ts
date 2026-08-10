@@ -15,6 +15,7 @@ import type {
   RuntimeProbeResult,
   RuntimeRecord,
   RuntimeSummary,
+  DiscoveredSystemRuntime,
   ServerProfile,
   ServerProfileSummary,
   UpdateProfileRequest,
@@ -132,6 +133,11 @@ export async function deleteProxy(id: string): Promise<void> {
 export async function importCustomRuntime(path: string): Promise<RuntimeRecord> {
   requireTauri();
   return invoke<RuntimeRecord>("import_custom_runtime", { path });
+}
+
+export async function discoverSystemRuntimes(): Promise<DiscoveredSystemRuntime[]> {
+  requireTauri();
+  return invoke<DiscoveredSystemRuntime[]>("discover_system_runtimes");
 }
 
 export async function listOfficialReleases(): Promise<OfficialCatalog> {

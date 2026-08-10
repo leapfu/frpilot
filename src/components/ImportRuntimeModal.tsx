@@ -34,7 +34,10 @@ export function ImportRuntimeModal({
           <div>
             <span className="eyebrow">IMPORT RUNTIME</span>
             <h2>导入自定义 frpc</h2>
-            <p>填写本机 frpc 可执行文件路径，应用会探测版本并复制到受管目录。</p>
+            <p>
+              填写本机 frpc 可执行文件路径（Windows 如 C:\Tools\frpc.exe，macOS 如
+              /usr/local/bin/frpc）。应用会探测版本并复制到受管目录。
+            </p>
           </div>
           <button
             type="button"

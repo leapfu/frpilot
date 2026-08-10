@@ -103,3 +103,15 @@ pub struct RuntimeRecord {
     pub installed_at: String,
     pub last_checked_at: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredSystemRuntime {
+    pub path: String,
+    pub version: String,
+    pub platform: String,
+    pub architecture: String,
+    pub source_hint: String,
+    pub already_imported: bool,
+    pub sha256: Option<String>,
+}
