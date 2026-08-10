@@ -34,11 +34,16 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
     }
 
     let lowercase = raw_output.to_ascii_lowercase();
-    if !lowercase.contains("frpc") && !lowercase.contains("frp") {
+    let version = parse_version(&raw_output);
+    let looks_like_frpc = lowercase.contains("frpc")
+        || lowercase.contains("frp")
+        || version.is_some();
+
+    if !looks_like_frpc {
         return RuntimeProbeResult::failure(request.path, "该文件看起来不是 frpc 可执行文件");
     }
 
-    let version = parse_version(&raw_output).unwrap_or_else(|| "unknown".to_string());
+    let version = version.unwrap_or_else(|| "unknown".to_string());
 
     RuntimeProbeResult {
         path: request.path,
@@ -78,6 +83,7 @@ mod tests {
     fn parses_common_version_output() {
         assert_eq!(parse_version("frpc version 0.69.0"), Some("0.69.0".into()));
         assert_eq!(parse_version("v0.68.1-custom"), Some("0.68.1-custom".into()));
+        assert_eq!(parse_version("0.70.1"), Some("0.70.1".into()));
     }
 
     #[test]

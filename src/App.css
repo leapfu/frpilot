@@ -458,6 +458,33 @@ input[type="number"]::-webkit-inner-spin-button {
   gap: 9px;
 }
 
+.topbar-notice {
+  margin: 0;
+  padding: 8px 24px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.topbar-notice-ok {
+  color: var(--status-running-fg);
+  background: var(--status-running-bg);
+}
+
+.topbar-notice-err {
+  color: var(--status-failed-fg);
+  background: var(--status-failed-bg);
+}
+
+@keyframes icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-spin {
+  animation: icon-spin 0.75s linear infinite;
+}
+
 .search-box {
   display: flex;
   align-items: center;
@@ -1182,10 +1209,14 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .discovered-runtime-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 14px;
+}
+
+.discovered-runtime-actions {
+  flex-shrink: 0;
 }
 
 .discovered-runtime-header strong {

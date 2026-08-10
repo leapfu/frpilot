@@ -75,6 +75,7 @@ fn wants_launch_minimized(settings_minimized: bool) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&'static str>>))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -203,6 +204,7 @@ pub fn run() {
             commands::proxy::delete_proxy,
             commands::runtime::list_runtimes,
             commands::runtime::discover_system_runtimes,
+            commands::runtime::discover_runtimes_in_folder,
             commands::runtime::import_custom_runtime,
             commands::runtime::list_official_releases,
             commands::runtime::download_official_runtime,

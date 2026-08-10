@@ -58,6 +58,7 @@ import {
   useLiveConnectionEvents,
 } from "./lib/connections";
 import { buildCommandItems } from "./lib/commandItems";
+import { mergeDiscoveredRuntimes } from "./lib/runtimeDiscovery";
 import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
 import {
   createProfile,
@@ -67,6 +68,7 @@ import {
   deleteProxy,
   deleteRuntime,
   discoverSystemRuntimes,
+  discoverRuntimesInFolder,
   getAppInfo,
   getProfile,
   getProxy,
@@ -168,6 +170,11 @@ function App() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [showClosePrompt, setShowClosePrompt] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [workspaceRefreshing, setWorkspaceRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<{
+    kind: "ok" | "err";
+    message: string;
+  } | null>(null);
   const [appSettings, setAppSettings] = useState<AppSettings>({
     schemaVersion: 1,
     locale: "zh-CN",
@@ -215,6 +222,12 @@ function App() {
         listDeletedProfiles().catch(() => [] as ServerProfile[]),
       ]);
     setProfiles(profileSummaries);
+    setSelectedProfile((current) => {
+      if (!current) {
+        return null;
+      }
+      return profileSummaries.find((profile) => profile.id === current.id) ?? null;
+    });
     setRuntimeList(runtimeSummaries.map(normalizeRuntime));
     setDeletedProfiles(deleted);
     setAppSettings({
@@ -230,15 +243,85 @@ function App() {
       return;
     }
     setDiscoveringRuntimes(true);
+    setFormError(null);
     try {
       const found = await discoverSystemRuntimes();
       setDiscoveredRuntimes(found);
-    } catch {
+    } catch (error) {
       setDiscoveredRuntimes([]);
+      setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setDiscoveringRuntimes(false);
     }
   }, []);
+
+  const scanFolderForRuntimes = useCallback(async () => {
+    if (!isTauri()) {
+      setFormError("请在桌面应用中选择文件夹扫描");
+      return;
+    }
+    setDiscoveringRuntimes(true);
+    setFormError(null);
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: "选择可能包含 frpc 的文件夹",
+      });
+      if (!selected || Array.isArray(selected)) {
+        return;
+      }
+      const found = await discoverRuntimesInFolder(selected);
+      setDiscoveredRuntimes((current) => mergeDiscoveredRuntimes(current, found));
+      if (found.length === 0) {
+        setFormError("所选文件夹内未发现可用的 frpc 可执行文件");
+      }
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDiscoveringRuntimes(false);
+    }
+  }, []);
+
+  const handleRefreshWorkspace = useCallback(async () => {
+    if (workspaceRefreshing) {
+      return;
+    }
+    setWorkspaceRefreshing(true);
+    setRefreshNotice(null);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await refreshWorkspace();
+      if (activeNavigation === "runtimes") {
+        await refreshDiscoveredRuntimes();
+      }
+      setRefreshNotice({
+        kind: "ok",
+        message: isTauri() ? "工作区已刷新" : "浏览器预览 · 已重置样例数据",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setRefreshNotice({ kind: "err", message });
+      setActionError(message);
+    } finally {
+      setWorkspaceRefreshing(false);
+    }
+  }, [
+    activeNavigation,
+    refreshDiscoveredRuntimes,
+    refreshWorkspace,
+    workspaceRefreshing,
+  ]);
+
+  useEffect(() => {
+    if (!refreshNotice) {
+      return;
+    }
+    const timer = window.setTimeout(() => setRefreshNotice(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [refreshNotice]);
 
   const {
     busyProfileId,
@@ -858,7 +941,7 @@ function App() {
           setShowOfficialReleases(true);
         },
         onRefresh: () => {
-          void refreshWorkspace();
+          void handleRefreshWorkspace();
         },
         onStartAll: () => {
           void startAll();
@@ -876,6 +959,7 @@ function App() {
       refreshWorkspace,
       startAll,
       stopAll,
+      handleRefreshWorkspace,
     ],
   );
 
@@ -1001,12 +1085,17 @@ function App() {
               <kbd>{commandPaletteShortcut()}</kbd>
             </button>
             <button
-              className="secondary-button hide-small"
+              className="secondary-button"
               type="button"
-              onClick={() => refreshWorkspace().catch(() => undefined)}
+              disabled={workspaceRefreshing}
+              aria-busy={workspaceRefreshing}
+              onClick={() => void handleRefreshWorkspace()}
             >
-              <RefreshCcw size={16} />
-              刷新
+              <RefreshCcw
+                size={16}
+                className={workspaceRefreshing ? "icon-spin" : undefined}
+              />
+              {workspaceRefreshing ? "刷新中…" : "刷新"}
             </button>
             <button
               className="primary-button"
@@ -1021,6 +1110,15 @@ function App() {
             </button>
           </div>
         </header>
+
+        {refreshNotice && (
+          <div
+            className={`topbar-notice topbar-notice-${refreshNotice.kind}`}
+            role="status"
+          >
+            {refreshNotice.message}
+          </div>
+        )}
 
         <div className="workspace-scroll" key={activeNavigation}>
           {activeNavigation === "overview" && (
@@ -1284,6 +1382,9 @@ function App() {
               }}
               onRefreshDiscovered={() => {
                 refreshDiscoveredRuntimes().catch(() => undefined);
+              }}
+              onBrowseFolder={() => {
+                scanFolderForRuntimes().catch(() => undefined);
               }}
               onImportDiscovered={(path) => {
                 handleImportRuntime(path).catch(() => undefined);

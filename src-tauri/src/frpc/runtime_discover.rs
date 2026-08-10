@@ -9,19 +9,48 @@ use crate::domain::runtime::{
 };
 use crate::frpc::runtime_probe;
 
+const DEEP_SCAN_MAX_DEPTH: usize = 7;
+const DEEP_SCAN_MAX_HITS: usize = 24;
+const FOLDER_SCAN_MAX_DEPTH: usize = 10;
+const FOLDER_SCAN_MAX_HITS: usize = 16;
+
 pub fn discover_system_runtimes(
     installed: &[RuntimeRecord],
 ) -> Vec<DiscoveredSystemRuntime> {
-    let binary_name = if cfg!(windows) {
+    let binary_name = binary_file_name();
+    let mut candidates = quick_candidate_paths(binary_name);
+    candidates.extend(deep_home_candidate_paths(binary_name));
+    probe_candidates(installed, candidates, false)
+}
+
+pub fn discover_runtimes_in_folder(
+    installed: &[RuntimeRecord],
+    folder: &Path,
+) -> Vec<DiscoveredSystemRuntime> {
+    if !folder.is_dir() {
+        return Vec::new();
+    }
+    let candidates = folder_candidate_paths(folder, binary_file_name());
+    probe_candidates(installed, candidates, true)
+}
+
+fn binary_file_name() -> &'static str {
+    if cfg!(windows) {
         "frpc.exe"
     } else {
         "frpc"
-    };
+    }
+}
 
+fn probe_candidates(
+    installed: &[RuntimeRecord],
+    candidates: Vec<PathBuf>,
+    from_folder_scan: bool,
+) -> Vec<DiscoveredSystemRuntime> {
     let mut seen = HashSet::<String>::new();
     let mut discovered = Vec::new();
 
-    for candidate in candidate_paths(binary_name) {
+    for candidate in candidates {
         let Some(resolved) = resolve_existing_file(&candidate) else {
             continue;
         };
@@ -51,7 +80,11 @@ pub fn discover_system_runtimes(
             version: probe.version,
             platform: normalize_platform(&probe.platform),
             architecture: probe.architecture,
-            source_hint: classify_source_hint(&resolved),
+            source_hint: if from_folder_scan {
+                "folder-scan".into()
+            } else {
+                classify_source_hint(&resolved)
+            },
             already_imported,
             sha256,
         });
@@ -66,7 +99,7 @@ pub fn discover_system_runtimes(
     discovered
 }
 
-fn candidate_paths(binary_name: &str) -> Vec<PathBuf> {
+fn quick_candidate_paths(binary_name: &str) -> Vec<PathBuf> {
     let mut paths = Vec::new();
 
     if let Ok(path_var) = std::env::var("PATH") {
@@ -78,11 +111,93 @@ fn candidate_paths(binary_name: &str) -> Vec<PathBuf> {
         }
     }
 
-    for path in common_install_paths(binary_name) {
-        paths.push(path);
+    paths.extend(common_install_paths(binary_name));
+    paths
+}
+
+fn deep_home_candidate_paths(binary_name: &str) -> Vec<PathBuf> {
+    home_root()
+        .map(|home| walk_for_binary(&home, binary_name, DEEP_SCAN_MAX_DEPTH, DEEP_SCAN_MAX_HITS))
+        .unwrap_or_default()
+}
+
+fn folder_candidate_paths(root: &Path, binary_name: &str) -> Vec<PathBuf> {
+    let mut paths = walk_for_binary(root, binary_name, FOLDER_SCAN_MAX_DEPTH, FOLDER_SCAN_MAX_HITS);
+    paths.push(root.join(binary_name));
+    paths
+}
+
+fn home_root() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("USERPROFILE").map(PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(PathBuf::from)
+    }
+}
+
+fn walk_for_binary(
+    root: &Path,
+    binary_name: &str,
+    max_depth: usize,
+    max_hits: usize,
+) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+
+    while let Some((dir, depth)) = stack.pop() {
+        if found.len() >= max_hits || depth > max_depth {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if found.len() >= max_hits {
+                break;
+            }
+            let path = entry.path();
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if path.is_dir() {
+                if should_skip_dir(&name_str) {
+                    continue;
+                }
+                stack.push((path, depth + 1));
+            } else if name_str == binary_name {
+                found.push(path);
+            }
+        }
     }
 
-    paths
+    found
+}
+
+fn should_skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        "node_modules"
+            | ".git"
+            | "target"
+            | "build"
+            | "dist"
+            | "__pycache__"
+            | ".npm"
+            | ".cargo"
+            | "vendor"
+            | "Pods"
+            | "DerivedData"
+            | "Library"
+            | ".Trash"
+            | "Applications"
+            | "Movies"
+            | "Music"
+            | "Pictures"
+            | "Public"
+            | "Volumes"
+    ) || name.starts_with('.')
 }
 
 fn common_install_paths(binary_name: &str) -> Vec<PathBuf> {
@@ -122,6 +237,12 @@ fn common_install_paths(binary_name: &str) -> Vec<PathBuf> {
             paths.push(home.join("scoop").join("shims").join(binary_name));
             paths.push(home.join(".local").join("bin").join(binary_name));
             paths.push(home.join("bin").join(binary_name));
+            append_frp_install_candidates(&mut paths, home.join("frp"), binary_name);
+            append_frp_install_candidates(
+                &mut paths,
+                home.join("Downloads").join("frp"),
+                binary_name,
+            );
         }
     }
 
@@ -137,9 +258,14 @@ fn common_install_paths(binary_name: &str) -> Vec<PathBuf> {
             paths.push(home.join(".local").join("bin").join(binary_name));
             paths.push(home.join("bin").join(binary_name));
             paths.push(home.join("go").join("bin").join(binary_name));
+            append_frp_install_candidates(&mut paths, home.join("frp"), binary_name);
+            append_frp_install_candidates(
+                &mut paths,
+                home.join("Downloads").join("frp"),
+                binary_name,
+            );
         }
 
-        // Homebrew Cellar layouts (versioned directories).
         for cellar_root in [
             PathBuf::from("/opt/homebrew/Cellar/frp"),
             PathBuf::from("/usr/local/Cellar/frp"),
@@ -154,6 +280,19 @@ fn common_install_paths(binary_name: &str) -> Vec<PathBuf> {
     }
 
     paths
+}
+
+fn append_frp_install_candidates(paths: &mut Vec<PathBuf>, root: PathBuf, binary_name: &str) {
+    paths.push(root.join(binary_name));
+    let Ok(entries) = fs::read_dir(&root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            paths.push(path.join(binary_name));
+        }
+    }
 }
 
 fn resolve_existing_file(path: &Path) -> Option<PathBuf> {
@@ -188,6 +327,9 @@ fn classify_source_hint(path: &Path) -> String {
     let text = path.to_string_lossy();
     let lower = text.to_ascii_lowercase();
 
+    if lower.contains("/frp/") || lower.ends_with("/frp") {
+        return "manual".into();
+    }
     if lower.contains("homebrew") || lower.contains("/cellar/frp") {
         return "homebrew".into();
     }
@@ -208,19 +350,27 @@ fn classify_source_hint(path: &Path) -> String {
     {
         return "path".into();
     }
-    "system".into()
+    "deep-scan".into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::classify_source_hint;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn classifies_common_hints() {
         assert_eq!(
             classify_source_hint(Path::new("/opt/homebrew/bin/frpc")),
             "homebrew"
+        );
+        assert_eq!(
+            classify_source_hint(Path::new("/Users/demo/frp/frpc")),
+            "manual"
+        );
+        assert_eq!(
+            classify_source_hint(Path::new("/Users/demo/Desktop/tools/frpc")),
+            "deep-scan"
         );
         assert_eq!(
             classify_source_hint(Path::new(
@@ -234,5 +384,39 @@ mod tests {
             )),
             "chocolatey"
         );
+    }
+
+    #[test]
+    fn discovers_home_frp_when_present() {
+        let Ok(home) = std::env::var("HOME") else {
+            return;
+        };
+        let candidate = PathBuf::from(home).join("frp").join("frpc");
+        if !candidate.is_file() {
+            return;
+        }
+
+        let found = super::discover_system_runtimes(&[]);
+        assert!(
+            found.iter().any(|item| item.path == candidate.to_string_lossy()),
+            "expected {:?} in {:?}",
+            candidate,
+            found
+        );
+    }
+
+    #[test]
+    fn discovers_in_specific_folder_when_present() {
+        let Ok(home) = std::env::var("HOME") else {
+            return;
+        };
+        let folder = PathBuf::from(home).join("frp");
+        if !folder.is_dir() {
+            return;
+        }
+
+        let found = super::discover_runtimes_in_folder(&[], &folder);
+        assert!(!found.is_empty(), "expected frpc under {:?}", folder);
+        assert!(found.iter().all(|item| item.source_hint == "folder-scan"));
     }
 }

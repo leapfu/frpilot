@@ -206,6 +206,15 @@ export async function discoverSystemRuntimes(): Promise<DiscoveredSystemRuntime[
   return invoke<DiscoveredSystemRuntime[]>("discover_system_runtimes");
 }
 
+export async function discoverRuntimesInFolder(
+  folder: string,
+): Promise<DiscoveredSystemRuntime[]> {
+  requireTauri();
+  return invoke<DiscoveredSystemRuntime[]>("discover_runtimes_in_folder", {
+    folder,
+  });
+}
+
 export async function listOfficialReleases(): Promise<OfficialCatalog> {
   requireTauri();
   return invoke<OfficialCatalog>("list_official_releases");

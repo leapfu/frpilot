@@ -24,6 +24,15 @@ pub fn discover_system_runtimes(
 }
 
 #[tauri::command]
+pub fn discover_runtimes_in_folder(
+    state: State<'_, AppState>,
+    folder: String,
+) -> AppResult<Vec<DiscoveredSystemRuntime>> {
+    let db = lock_db(&state)?;
+    runtime_service::discover_runtimes_in_folder(&db, &folder)
+}
+
+#[tauri::command]
 pub fn import_custom_runtime(
     state: State<'_, AppState>,
     path: String,

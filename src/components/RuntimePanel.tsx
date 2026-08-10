@@ -13,6 +13,9 @@ const sourceHintLabels: Record<string, string> = {
   scoop: "Scoop",
   chocolatey: "Chocolatey",
   "program-files": "Program Files",
+  manual: "手动安装",
+  "deep-scan": "用户目录",
+  "folder-scan": "指定文件夹",
   system: "本机",
 };
 
@@ -26,6 +29,7 @@ export function RuntimePanel({
   onImport,
   onBrowseOfficial,
   onRefreshDiscovered,
+  onBrowseFolder,
   onImportDiscovered,
   onDelete,
   onCleanupUnused,
@@ -39,6 +43,7 @@ export function RuntimePanel({
   onImport?: () => void;
   onBrowseOfficial?: () => void;
   onRefreshDiscovered?: () => void;
+  onBrowseFolder?: () => void;
   onImportDiscovered?: (path: string) => void;
   onDelete?: (runtime: RuntimeSummary) => void;
   onCleanupUnused?: () => void;
@@ -89,24 +94,39 @@ export function RuntimePanel({
         <div className="discovered-runtime-header">
           <div>
             <strong>本机已安装</strong>
-            <p>扫描 PATH 与常见安装目录（Windows / macOS）。</p>
+            <p>
+              快速扫描 PATH 与常见目录，并深度扫描用户主目录（跳过 Library、node_modules
+              等）。也可手动选择文件夹。
+            </p>
           </div>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={onRefreshDiscovered}
-            disabled={discovering}
-          >
-            <RefreshCcw size={15} />
-            {discovering ? "扫描中…" : "重新扫描"}
-          </button>
+          <div className="heading-actions discovered-runtime-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={onBrowseFolder}
+              disabled={discovering}
+            >
+              选择文件夹
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={onRefreshDiscovered}
+              disabled={discovering}
+            >
+              <RefreshCcw size={15} className={discovering ? "icon-spin" : undefined} />
+              {discovering ? "扫描中…" : "重新扫描"}
+            </button>
+          </div>
         </div>
 
         {discovering && discovered.length === 0 ? (
-          <p className="discovered-runtime-empty">正在扫描本机 frpc…</p>
+          <p className="discovered-runtime-empty">
+            正在扫描本机 frpc（常见目录 + 用户主目录）…
+          </p>
         ) : discovered.length === 0 ? (
           <p className="discovered-runtime-empty">
-            未发现本机 frpc。可下载官方版本，或手动导入自定义路径。
+            未发现本机 frpc。试试「选择文件夹」定位解压目录，或使用「导入自定义版本」填写完整路径。
           </p>
         ) : (
           <div className="discovered-runtime-list" role="list">

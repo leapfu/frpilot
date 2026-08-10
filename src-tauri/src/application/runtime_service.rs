@@ -169,6 +169,23 @@ pub fn discover_system_runtimes(db: &Database) -> AppResult<Vec<DiscoveredSystem
     Ok(runtime_discover::discover_system_runtimes(&installed))
 }
 
+pub fn discover_runtimes_in_folder(
+    db: &Database,
+    folder: &str,
+) -> AppResult<Vec<DiscoveredSystemRuntime>> {
+    let installed = runtime_repo::list(db.connection())?;
+    let path = std::path::Path::new(folder.trim());
+    if folder.trim().is_empty() || !path.is_dir() {
+        return Err(AppError::Validation(
+            "请选择有效的文件夹路径".into(),
+        ));
+    }
+    Ok(runtime_discover::discover_runtimes_in_folder(
+        &installed,
+        path,
+    ))
+}
+
 pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {
     official_releases::list_official_catalog(db)
 }
