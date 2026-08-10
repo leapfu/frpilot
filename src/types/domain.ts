@@ -237,6 +237,34 @@ export interface BatchConnectionResult {
   failed: BatchFailure[];
 }
 
+export type CloseBehavior = "tray" | "quit" | "ask";
+
+export interface NotificationSettings {
+  connected: boolean;
+  disconnected: boolean;
+  authFailed: boolean;
+  updateAvailable: boolean;
+}
+
+export interface AppSettings {
+  schemaVersion: number;
+  locale: string;
+  theme: string;
+  closeBehavior: CloseBehavior;
+  launchAtLogin: boolean;
+  launchMinimized: boolean;
+  notifications: NotificationSettings;
+}
+
+export interface UpdateSettingsRequest {
+  closeBehavior?: CloseBehavior;
+  launchAtLogin?: boolean;
+  launchMinimized?: boolean;
+  locale?: string;
+  theme?: string;
+  notifications?: NotificationSettings;
+}
+
 export interface LogLineEvent {
   profileId: string;
   stream: string;

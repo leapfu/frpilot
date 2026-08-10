@@ -1039,10 +1039,8 @@ button:disabled {
   white-space: pre-wrap;
 }
 
-.verify-ok {
-  margin: 8px 0 0;
-  color: #08785e;
-  font-size: 10px;
+.close-prompt-card {
+  max-width: 420px;
 }
 
 .checkbox-row {

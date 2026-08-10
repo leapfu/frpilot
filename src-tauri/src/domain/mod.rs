@@ -5,4 +5,5 @@ pub mod profile;
 pub mod proxy;
 pub mod runtime;
 pub mod secret;
+pub mod settings;
 pub mod views;

@@ -1,5 +1,6 @@
 mod application;
 mod commands;
+mod desktop;
 mod domain;
 mod error;
 mod frpc;
@@ -9,12 +10,14 @@ use std::sync::{Arc, Mutex};
 
 use commands::AppState;
 use domain::runtime::{RuntimeProbeRequest, RuntimeProbeResult};
+use domain::settings::CloseBehavior;
 use error::{AppError, AppResult};
 use frpc::process_manager::ProcessRegistry;
 use infrastructure::credentials::SystemCredentialStore;
 use infrastructure::database::Database;
+use infrastructure::settings_store;
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager, WindowEvent};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +45,16 @@ fn probe_frpc_runtime(request: RuntimeProbeRequest) -> RuntimeProbeResult {
     frpc::runtime_probe::probe(request)
 }
 
+#[tauri::command]
+fn hide_to_tray(app: tauri::AppHandle) {
+    desktop::hide_main_window(&app);
+}
+
+#[tauri::command]
+fn quit_application(app: tauri::AppHandle) {
+    desktop::quit_application(&app);
+}
+
 fn open_app_data(app: &tauri::App) -> AppResult<std::path::PathBuf> {
     let app_data_dir = app
         .path()
@@ -63,25 +76,59 @@ pub fn run() {
             let database = Database::open(&app_data_dir.join("frpc-desktop.db")).map_err(
                 |error| Box::<dyn std::error::Error>::from(error.to_string()),
             )?;
+            let settings = settings_store::load(&app_data_dir).map_err(|error| {
+                Box::<dyn std::error::Error>::from(error.to_string())
+            })?;
             let processes = Arc::new(ProcessRegistry::new());
             app.manage(AppState {
                 db: Mutex::new(database),
                 credentials: Arc::new(SystemCredentialStore::new()),
                 app_data_dir,
                 processes: Arc::clone(&processes),
+                settings: Mutex::new(settings),
             });
+            desktop::setup_tray(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                if let Some(state) = window.try_state::<AppState>() {
-                    state.processes.stop_all(window.app_handle());
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let behavior = window
+                    .try_state::<AppState>()
+                    .and_then(|state| {
+                        state
+                            .settings
+                            .lock()
+                            .ok()
+                            .map(|guard| guard.close_behavior.clone())
+                    })
+                    .unwrap_or(CloseBehavior::Tray);
+
+                match behavior {
+                    CloseBehavior::Quit => {
+                        if let Some(state) = window.try_state::<AppState>() {
+                            state.processes.stop_all(window.app_handle());
+                        }
+                    }
+                    CloseBehavior::Tray => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    CloseBehavior::Ask => {
+                        api.prevent_close();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                        let _ = window.emit("app://close-requested", ());
+                    }
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             probe_frpc_runtime,
+            hide_to_tray,
+            quit_application,
+            commands::settings::get_settings,
+            commands::settings::update_settings,
             commands::profile::list_profiles,
             commands::profile::get_profile,
             commands::profile::create_profile,

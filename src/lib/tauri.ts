@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
+  AppSettings,
   BatchConnectionResult,
   ConfigPreview,
   ConfigVerifyResult,
@@ -17,6 +18,7 @@ import type {
   ServerProfile,
   ServerProfileSummary,
   UpdateProfileRequest,
+  UpdateSettingsRequest,
   UpdateTcpProxyRequest,
 } from "../types/domain";
 
@@ -208,3 +210,26 @@ export async function recentLogs(options?: {
     limit: options?.limit ?? 200,
   });
 }
+
+export async function getSettings(): Promise<AppSettings> {
+  requireTauri();
+  return invoke<AppSettings>("get_settings");
+}
+
+export async function updateSettings(
+  request: UpdateSettingsRequest,
+): Promise<AppSettings> {
+  requireTauri();
+  return invoke<AppSettings>("update_settings", { request });
+}
+
+export async function hideToTray(): Promise<void> {
+  requireTauri();
+  return invoke<void>("hide_to_tray");
+}
+
+export async function quitApplication(): Promise<void> {
+  requireTauri();
+  return invoke<void>("quit_application");
+}
+

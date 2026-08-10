@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { AddServerModal } from "./components/AddServerModal";
+import { ClosePromptModal } from "./components/ClosePromptModal";
 import {
   EditServerModal,
   type EditServerInput,
@@ -52,17 +53,23 @@ import {
   getAppInfo,
   getProfile,
   getProxy,
+  getSettings,
+  hideToTray,
   importCustomRuntime,
   isTauri,
   listProfileSummaries,
   listRuntimeSummaries,
+  quitApplication,
   setProfileToken,
   stopProfile,
   updateProfile,
+  updateSettings,
   updateTcpProxy,
 } from "./lib/tauri";
 import type {
   AppInfo,
+  AppSettings,
+  CloseBehavior,
   LogLineEvent,
   NavigationId,
   ProxyRecord,
@@ -123,6 +130,21 @@ function App() {
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [liveLogs, setLiveLogs] = useState<LogLineEvent[]>([]);
+  const [showClosePrompt, setShowClosePrompt] = useState(false);
+  const [appSettings, setAppSettings] = useState<AppSettings>({
+    schemaVersion: 1,
+    locale: "zh-CN",
+    theme: "light",
+    closeBehavior: "tray",
+    launchAtLogin: false,
+    launchMinimized: false,
+    notifications: {
+      connected: true,
+      disconnected: true,
+      authFailed: true,
+      updateAvailable: true,
+    },
+  });
   const [appInfo, setAppInfo] = useState<AppInfo>({
     appName: "FRPC Desktop",
     appVersion: "0.1.0",
@@ -139,14 +161,17 @@ function App() {
       return;
     }
 
-    const [profileSummaries, runtimeSummaries, logs] = await Promise.all([
-      listProfileSummaries(),
-      listRuntimeSummaries(),
-      loadRecentLogs(),
-    ]);
+    const [profileSummaries, runtimeSummaries, logs, settings] =
+      await Promise.all([
+        listProfileSummaries(),
+        listRuntimeSummaries(),
+        loadRecentLogs(),
+        getSettings(),
+      ]);
     setProfiles(profileSummaries);
     setRuntimeList(runtimeSummaries.map(normalizeRuntime));
     setLiveLogs(logs);
+    setAppSettings(settings);
     setLiveMode(true);
   }, []);
 
@@ -167,6 +192,59 @@ function App() {
     getAppInfo().then(setAppInfo).catch(() => undefined);
     refreshWorkspace().catch(() => undefined);
   }, [refreshWorkspace]);
+
+  useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    async function subscribeClosePrompt() {
+      const { listen } = await import("@tauri-apps/api/event");
+      unlisten = await listen("app://close-requested", () => {
+        if (!disposed) {
+          setShowClosePrompt(true);
+        }
+      });
+    }
+
+    subscribeClosePrompt().catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  async function handleCloseBehaviorChange(value: CloseBehavior) {
+    setAppSettings((current) => ({ ...current, closeBehavior: value }));
+    if (!isTauri()) {
+      return;
+    }
+    try {
+      const next = await updateSettings({ closeBehavior: value });
+      setAppSettings(next);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleNotifyConnectedChange(checked: boolean) {
+    const notifications = {
+      ...appSettings.notifications,
+      connected: checked,
+    };
+    setAppSettings((current) => ({ ...current, notifications }));
+    if (!isTauri()) {
+      return;
+    }
+    try {
+      const next = await updateSettings({ notifications });
+      setAppSettings(next);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   const metrics = useMemo(() => {
     const tunnelCount = profiles.reduce(
@@ -774,7 +852,7 @@ function App() {
                 <div>
                   <span className="eyebrow">PREFERENCES</span>
                   <h2>应用设置</h2>
-                  <p>托盘、开机启动和通知会在后续版本接入系统能力。</p>
+                  <p>关闭行为会立即生效；托盘可启动/停止全部连接。</p>
                 </div>
               </div>
 
@@ -784,7 +862,15 @@ function App() {
                     <strong>关闭窗口时</strong>
                     <span>保持后台运行或直接退出</span>
                   </div>
-                  <select defaultValue="ask" aria-label="关闭窗口行为">
+                  <select
+                    value={appSettings.closeBehavior}
+                    aria-label="关闭窗口行为"
+                    onChange={(event) =>
+                      void handleCloseBehaviorChange(
+                        event.target.value as CloseBehavior,
+                      )
+                    }
+                  >
                     <option value="ask">每次询问</option>
                     <option value="tray">最小化到托盘</option>
                     <option value="quit">退出应用</option>
@@ -793,23 +879,29 @@ function App() {
                 <label className="settings-row">
                   <div>
                     <strong>开机启动</strong>
-                    <span>登录系统后自动打开客户端</span>
+                    <span>后续版本接入系统登录项</span>
                   </div>
-                  <input type="checkbox" />
+                  <input type="checkbox" disabled checked={appSettings.launchAtLogin} />
                 </label>
                 <label className="settings-row">
                   <div>
                     <strong>连接成功通知</strong>
-                    <span>服务器连上时发送系统通知</span>
+                    <span>先保存偏好，系统通知后续接入</span>
                   </div>
-                  <input type="checkbox" defaultChecked />
+                  <input
+                    type="checkbox"
+                    checked={appSettings.notifications.connected}
+                    onChange={(event) =>
+                      void handleNotifyConnectedChange(event.target.checked)
+                    }
+                  />
                 </label>
                 <label className="settings-row">
                   <div>
                     <strong>界面语言</strong>
                     <span>当前仅中文界面</span>
                   </div>
-                  <select defaultValue="zh-CN" aria-label="界面语言">
+                  <select defaultValue="zh-CN" aria-label="界面语言" disabled>
                     <option value="zh-CN">简体中文</option>
                     <option value="en-US">English</option>
                   </select>
@@ -906,6 +998,20 @@ function App() {
         <OfficialReleasesModal
           onClose={() => setShowOfficialReleases(false)}
           onInstalled={refreshWorkspace}
+        />
+      )}
+
+      {showClosePrompt && (
+        <ClosePromptModal
+          onCancel={() => setShowClosePrompt(false)}
+          onMinimize={() => {
+            setShowClosePrompt(false);
+            void hideToTray();
+          }}
+          onQuit={() => {
+            setShowClosePrompt(false);
+            void quitApplication();
+          }}
         />
       )}
     </div>

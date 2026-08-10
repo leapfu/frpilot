@@ -1,6 +1,7 @@
 pub mod credentials;
 pub mod database;
 pub mod official_releases;
+pub mod settings_store;
 
 pub mod time {
     use chrono::Utc;
