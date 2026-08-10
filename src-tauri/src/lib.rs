@@ -76,6 +76,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&'static str>>))
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let app_data_dir = open_app_data(app).map_err(|error| {
                 Box::<dyn std::error::Error>::from(error.to_string())

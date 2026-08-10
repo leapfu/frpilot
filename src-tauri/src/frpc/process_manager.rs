@@ -689,6 +689,7 @@ fn emit_state(app: &AppHandle, snapshot: &ConnectionSnapshot) {
         },
     );
     crate::desktop::refresh_tray_tooltip(app);
+    crate::desktop::notify_connection_change(app, snapshot);
 }
 
 fn infer_level(message: &str) -> String {

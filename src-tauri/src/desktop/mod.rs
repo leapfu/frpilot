@@ -1,3 +1,7 @@
+mod notifications;
+
+pub use notifications::notify_connection_change;
+
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},

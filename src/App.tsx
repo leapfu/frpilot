@@ -37,6 +37,10 @@ import {
   type TunnelFormInput,
 } from "./components/TunnelModal";
 import {
+  isPermissionGranted,
+  requestPermission,
+} from "@tauri-apps/plugin-notification";
+import {
   runtimes as mockRuntimes,
   serverProfiles as mockProfiles,
 } from "./data/mockData";
@@ -191,7 +195,21 @@ function App() {
 
   useEffect(() => {
     getAppInfo().then(setAppInfo).catch(() => undefined);
-    refreshWorkspace().catch(() => undefined);
+    refreshWorkspace()
+      .then(async () => {
+        if (!isTauri()) {
+          return;
+        }
+        try {
+          const granted = await isPermissionGranted();
+          if (!granted) {
+            await requestPermission();
+          }
+        } catch {
+          // Permission prompt may fail in unsupported environments.
+        }
+      })
+      .catch(() => undefined);
   }, [refreshWorkspace]);
 
   useEffect(() => {
@@ -230,11 +248,33 @@ function App() {
     }
   }
 
-  async function handleNotifyConnectedChange(checked: boolean) {
-    const notifications = {
-      ...appSettings.notifications,
-      connected: checked,
-    };
+  async function ensureNotificationPermission() {
+    if (!isTauri()) {
+      return true;
+    }
+    try {
+      let granted = await isPermissionGranted();
+      if (!granted) {
+        granted = (await requestPermission()) === "granted";
+      }
+      return granted;
+    } catch {
+      return false;
+    }
+  }
+
+  async function patchNotifications(
+    patch: Partial<AppSettings["notifications"]>,
+  ) {
+    const enabling = Object.values(patch).some((value) => value === true);
+    if (enabling) {
+      const granted = await ensureNotificationPermission();
+      if (!granted) {
+        setActionError("系统通知权限未授予，请在系统设置中允许后重试");
+        return;
+      }
+    }
+    const notifications = { ...appSettings.notifications, ...patch };
     setAppSettings((current) => ({ ...current, notifications }));
     if (!isTauri()) {
       return;
@@ -244,6 +284,7 @@ function App() {
       setAppSettings(next);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
+      await refreshWorkspace().catch(() => undefined);
     }
   }
 
@@ -965,13 +1006,43 @@ function App() {
                 <label className="settings-row">
                   <div>
                     <strong>连接成功通知</strong>
-                    <span>先保存偏好，系统通知后续接入</span>
+                    <span>连接建立或重连成功时提醒</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={appSettings.notifications.connected}
                     onChange={(event) =>
-                      void handleNotifyConnectedChange(event.target.checked)
+                      void patchNotifications({ connected: event.target.checked })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>断开 / 异常通知</strong>
+                    <span>意外断开或进入自动重连时提醒</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings.notifications.disconnected}
+                    onChange={(event) =>
+                      void patchNotifications({
+                        disconnected: event.target.checked,
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>认证失败通知</strong>
+                    <span>Token / 鉴权失败等永久错误时提醒</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings.notifications.authFailed}
+                    onChange={(event) =>
+                      void patchNotifications({
+                        authFailed: event.target.checked,
+                      })
                     }
                   />
                 </label>
