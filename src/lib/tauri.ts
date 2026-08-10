@@ -7,6 +7,7 @@ import type {
   ConfigVerifyResult,
   ConnectionSnapshot,
   CreateProfileRequest,
+  CreateProxyRequest,
   CreateTcpProxyRequest,
   LogLineEvent,
   OfficialCatalog,
@@ -21,6 +22,7 @@ import type {
   SwitchProfileRuntimeRequest,
   SwitchProfileRuntimeResult,
   UpdateProfileRequest,
+  UpdateProxyRequest,
   UpdateSettingsRequest,
   UpdateTcpProxyRequest,
 } from "../types/domain";
@@ -121,6 +123,21 @@ export async function listProxies(profileId: string): Promise<ProxyRecord[]> {
 export async function getProxy(id: string): Promise<ProxyRecord> {
   requireTauri();
   return invoke<ProxyRecord>("get_proxy", { id });
+}
+
+export async function createProxy(
+  request: CreateProxyRequest,
+): Promise<ProxyRecord> {
+  requireTauri();
+  return invoke<ProxyRecord>("create_proxy", { request });
+}
+
+export async function updateProxy(
+  id: string,
+  request: UpdateProxyRequest,
+): Promise<ProxyRecord> {
+  requireTauri();
+  return invoke<ProxyRecord>("update_proxy", { id, request });
 }
 
 export async function createTcpProxy(

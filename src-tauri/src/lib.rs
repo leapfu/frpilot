@@ -190,6 +190,8 @@ pub fn run() {
             commands::proxy::get_proxy,
             commands::proxy::create_tcp_proxy,
             commands::proxy::update_tcp_proxy,
+            commands::proxy::create_proxy,
+            commands::proxy::update_proxy,
             commands::proxy::delete_proxy,
             commands::runtime::list_runtimes,
             commands::runtime::discover_system_runtimes,

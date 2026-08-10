@@ -109,12 +109,23 @@ pub fn profile_summary(
 }
 
 fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
-    let remote = proxy
-        .options
-        .get("remotePort")
-        .and_then(|value| value.as_u64())
-        .map(|port| format!(":{port}"))
-        .unwrap_or_else(|| "—".into());
+    let public_address = if proxy.proxy_type.requires_remote_port() {
+        proxy
+            .options
+            .get("remotePort")
+            .and_then(|value| value.as_u64())
+            .map(|port| format!(":{port}"))
+            .unwrap_or_else(|| "—".into())
+    } else {
+        proxy
+            .options
+            .get("customDomains")
+            .and_then(|value| value.as_array())
+            .and_then(|items| items.first())
+            .and_then(|value| value.as_str())
+            .map(|domain| domain.to_string())
+            .unwrap_or_else(|| "—".into())
+    };
 
     TunnelSummaryView {
         id: proxy.id.clone(),
@@ -126,7 +137,7 @@ fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
             ProxyType::Https => "HTTPS".into(),
         },
         local_address: format!("{}:{}", proxy.local_ip, proxy.local_port),
-        public_address: remote,
+        public_address,
         state: "offline".into(),
     }
 }

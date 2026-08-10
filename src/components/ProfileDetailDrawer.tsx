@@ -116,9 +116,20 @@ export function ProfileDetailDrawer({
     }
   }
 
-  function remotePortOf(proxy: ProxyRecord) {
+  function publicTargetOf(proxy: ProxyRecord) {
+    if (proxy.type === "http" || proxy.type === "https") {
+      const domains = proxy.options.customDomains;
+      if (Array.isArray(domains)) {
+        const first = domains.find((item): item is string => typeof item === "string");
+        if (first) {
+          return first;
+        }
+      }
+      return "—";
+    }
     const value = proxy.options.remotePort;
-    return typeof value === "number" ? value : Number(value ?? 0);
+    const port = typeof value === "number" ? value : Number(value ?? 0);
+    return port > 0 ? `:${port}` : "—";
   }
 
   return (
@@ -176,7 +187,7 @@ export function ProfileDetailDrawer({
               <div>
                 <strong>{proxy.name}</strong>
                 <span>
-                  {proxy.localIp}:{proxy.localPort} → :{remotePortOf(proxy)}
+                  {proxy.localIp}:{proxy.localPort} → {publicTargetOf(proxy)}
                 </span>
               </div>
               <span className="protocol-chip">{proxy.type.toUpperCase()}</span>

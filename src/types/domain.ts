@@ -155,6 +155,26 @@ export interface ProxyRecord {
   deletedAt: string | null;
 }
 
+export interface CreateProxyRequest {
+  profileId: string;
+  name: string;
+  type: ProxyType;
+  localIp?: string;
+  localPort: number;
+  remotePort?: number;
+  customDomains?: string[];
+  enabled?: boolean;
+}
+
+export interface UpdateProxyRequest {
+  name?: string;
+  localIp?: string;
+  localPort?: number;
+  remotePort?: number;
+  customDomains?: string[];
+  enabled?: boolean;
+}
+
 export interface CreateTcpProxyRequest {
   profileId: string;
   name: string;

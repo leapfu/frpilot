@@ -1,11 +1,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
+import type { ProxyType } from "../types/domain";
 
 export interface TunnelFormInput {
   name: string;
+  type: ProxyType;
   localIp: string;
   localPort: number;
-  remotePort: number;
+  remotePort?: number;
+  customDomains?: string[];
   enabled: boolean;
 }
 
@@ -35,10 +38,14 @@ export function TunnelModal({
   onDelete,
 }: TunnelModalProps) {
   const [name, setName] = useState(initial?.name ?? "");
+  const [proxyType, setProxyType] = useState<ProxyType>(initial?.type ?? "tcp");
   const [localIp, setLocalIp] = useState(initial?.localIp ?? "127.0.0.1");
   const [localPort, setLocalPort] = useState(String(initial?.localPort ?? 22));
   const [remotePort, setRemotePort] = useState(
     String(initial?.remotePort ?? 6000),
+  );
+  const [customDomains, setCustomDomains] = useState(
+    (initial?.customDomains ?? []).join(", "),
   );
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [profileId, setProfileId] = useState(
@@ -48,21 +55,32 @@ export function TunnelModal({
 
   useEffect(() => {
     setName(initial?.name ?? "");
+    setProxyType(initial?.type ?? "tcp");
     setLocalIp(initial?.localIp ?? "127.0.0.1");
     setLocalPort(String(initial?.localPort ?? 22));
     setRemotePort(String(initial?.remotePort ?? 6000));
+    setCustomDomains((initial?.customDomains ?? []).join(", "));
     setEnabled(initial?.enabled ?? true);
     setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
     setConfirmDelete(false);
   }, [initial, initialProfileId, profiles]);
 
+  const needsRemotePort = proxyType === "tcp" || proxyType === "udp";
+  const needsDomains = proxyType === "http" || proxyType === "https";
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    const domains = customDomains
+      .split(/[,\n]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
     await onSubmit({
       name: name.trim(),
+      type: proxyType,
       localIp: localIp.trim(),
       localPort: Number(localPort),
-      remotePort: Number(remotePort),
+      remotePort: needsRemotePort ? Number(remotePort) : undefined,
+      customDomains: needsDomains ? domains : undefined,
       enabled,
       profileId: mode === "create" ? profileId : undefined,
     });
@@ -71,6 +89,7 @@ export function TunnelModal({
   const showProfilePicker = mode === "create" && (profiles?.length ?? 0) > 1;
   const titleProfile =
     profiles?.find((item) => item.id === profileId)?.name ?? profileName;
+  const typeLabel = proxyType.toUpperCase();
 
   return (
     <div className="drawer-layer" role="presentation">
@@ -86,7 +105,9 @@ export function TunnelModal({
             <span className="eyebrow">
               {mode === "create" ? "NEW TUNNEL" : "EDIT TUNNEL"}
             </span>
-            <h2>{mode === "create" ? "添加 TCP 隧道" : "编辑 TCP 隧道"}</h2>
+            <h2>
+              {mode === "create" ? `添加 ${typeLabel} 隧道` : `编辑 ${typeLabel} 隧道`}
+            </h2>
             <p>绑定到服务器「{titleProfile}」。</p>
           </div>
           <button
@@ -117,13 +138,26 @@ export function TunnelModal({
             </label>
           )}
           <label>
+            <span>类型</span>
+            <select
+              value={proxyType}
+              disabled={mode === "edit"}
+              onChange={(event) => setProxyType(event.target.value as ProxyType)}
+            >
+              <option value="tcp">TCP</option>
+              <option value="udp">UDP</option>
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
+            </select>
+          </label>
+          <label>
             <span>名称</span>
             <input
               required
               maxLength={64}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="ssh"
+              placeholder={needsDomains ? "web" : "ssh"}
             />
           </label>
           <label>
@@ -145,17 +179,30 @@ export function TunnelModal({
               onChange={(event) => setLocalPort(event.target.value)}
             />
           </label>
-          <label>
-            <span>远程端口</span>
-            <input
-              required
-              type="number"
-              min={1}
-              max={65535}
-              value={remotePort}
-              onChange={(event) => setRemotePort(event.target.value)}
-            />
-          </label>
+          {needsRemotePort && (
+            <label>
+              <span>远程端口</span>
+              <input
+                required
+                type="number"
+                min={1}
+                max={65535}
+                value={remotePort}
+                onChange={(event) => setRemotePort(event.target.value)}
+              />
+            </label>
+          )}
+          {needsDomains && (
+            <label>
+              <span>自定义域名</span>
+              <input
+                required
+                value={customDomains}
+                onChange={(event) => setCustomDomains(event.target.value)}
+                placeholder="app.example.com, www.example.com"
+              />
+            </label>
+          )}
           <label className="checkbox-row">
             <input
               type="checkbox"

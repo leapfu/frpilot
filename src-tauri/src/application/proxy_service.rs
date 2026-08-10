@@ -1,7 +1,8 @@
 use uuid::Uuid;
 
 use crate::domain::proxy::{
-    CreateTcpProxyRequest, ProxyRecord, ProxyType, TcpOptions, UpdateTcpProxyRequest,
+    CreateProxyRequest, CreateTcpProxyRequest, DomainOptions, PortOptions, ProxyRecord, ProxyType,
+    UpdateProxyRequest, UpdateTcpProxyRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::database::{profile_repo, proxy_repo, Database};
@@ -17,15 +18,12 @@ pub fn get_proxy(db: &Database, id: &str) -> AppResult<ProxyRecord> {
         .ok_or_else(|| AppError::NotFound(format!("proxy not found: {id}")))
 }
 
-pub fn create_tcp_proxy(
-    db: &Database,
-    request: CreateTcpProxyRequest,
-) -> AppResult<ProxyRecord> {
+pub fn create_proxy(db: &Database, request: CreateProxyRequest) -> AppResult<ProxyRecord> {
     ensure_profile_exists(db, &request.profile_id)?;
     validate_name(request.name.trim())?;
     validate_local_ip(request.local_ip.trim())?;
     validate_port(request.local_port, "localPort")?;
-    validate_port(request.remote_port, "remotePort")?;
+    let options = build_options(&request.proxy_type, request.remote_port, request.custom_domains)?;
 
     if proxy_repo::name_exists(db.connection(), &request.profile_id, request.name.trim(), None)?
     {
@@ -36,18 +34,15 @@ pub fn create_tcp_proxy(
     }
 
     let now = now_rfc3339();
-    let options = TcpOptions {
-        remote_port: request.remote_port,
-    };
     let proxy = ProxyRecord {
         id: Uuid::new_v4().to_string(),
         profile_id: request.profile_id,
         name: request.name.trim().to_string(),
-        proxy_type: ProxyType::Tcp,
+        proxy_type: request.proxy_type,
         enabled: request.enabled,
         local_ip: request.local_ip.trim().to_string(),
         local_port: request.local_port,
-        options: serde_json::to_value(options)?,
+        options,
         created_at: now.clone(),
         updated_at: now,
         deleted_at: None,
@@ -57,17 +52,12 @@ pub fn create_tcp_proxy(
     Ok(proxy)
 }
 
-pub fn update_tcp_proxy(
+pub fn update_proxy(
     db: &Database,
     id: &str,
-    request: UpdateTcpProxyRequest,
+    request: UpdateProxyRequest,
 ) -> AppResult<ProxyRecord> {
     let mut proxy = get_proxy(db, id)?;
-    if proxy.proxy_type != ProxyType::Tcp {
-        return Err(AppError::Validation(
-            "only TCP proxies can be updated by this command in v0.1".into(),
-        ));
-    }
 
     if let Some(name) = request.name {
         let name = name.trim().to_string();
@@ -97,21 +87,113 @@ pub fn update_tcp_proxy(
         proxy.enabled = enabled;
     }
 
-    let mut options: TcpOptions = serde_json::from_value(proxy.options.clone())?;
-    if let Some(remote_port) = request.remote_port {
-        validate_port(remote_port, "remotePort")?;
-        options.remote_port = remote_port;
-    }
-    proxy.options = serde_json::to_value(options)?;
+    proxy.options = merge_options(
+        &proxy.proxy_type,
+        proxy.options.clone(),
+        request.remote_port,
+        request.custom_domains,
+    )?;
     proxy.updated_at = now_rfc3339();
-
     proxy_repo::update(db.connection(), &proxy)?;
     Ok(proxy)
+}
+
+pub fn create_tcp_proxy(
+    db: &Database,
+    request: CreateTcpProxyRequest,
+) -> AppResult<ProxyRecord> {
+    create_proxy(
+        db,
+        CreateProxyRequest {
+            profile_id: request.profile_id,
+            name: request.name,
+            proxy_type: ProxyType::Tcp,
+            local_ip: request.local_ip,
+            local_port: request.local_port,
+            remote_port: Some(request.remote_port),
+            custom_domains: None,
+            enabled: request.enabled,
+        },
+    )
+}
+
+pub fn update_tcp_proxy(
+    db: &Database,
+    id: &str,
+    request: UpdateTcpProxyRequest,
+) -> AppResult<ProxyRecord> {
+    update_proxy(
+        db,
+        id,
+        UpdateProxyRequest {
+            name: request.name,
+            local_ip: request.local_ip,
+            local_port: request.local_port,
+            remote_port: request.remote_port,
+            custom_domains: None,
+            enabled: request.enabled,
+        },
+    )
 }
 
 pub fn delete_proxy(db: &Database, id: &str) -> AppResult<()> {
     get_proxy(db, id)?;
     proxy_repo::soft_delete(db.connection(), id)
+}
+
+fn build_options(
+    proxy_type: &ProxyType,
+    remote_port: Option<u16>,
+    custom_domains: Option<Vec<String>>,
+) -> AppResult<serde_json::Value> {
+    if proxy_type.requires_remote_port() {
+        let remote_port = remote_port.ok_or_else(|| {
+            AppError::Validation("remotePort is required for TCP/UDP proxies".into())
+        })?;
+        validate_port(remote_port, "remotePort")?;
+        return Ok(serde_json::to_value(PortOptions { remote_port })?);
+    }
+
+    let domains = normalize_domains(custom_domains.unwrap_or_default())?;
+    Ok(serde_json::to_value(DomainOptions {
+        custom_domains: domains,
+    })?)
+}
+
+fn merge_options(
+    proxy_type: &ProxyType,
+    current: serde_json::Value,
+    remote_port: Option<u16>,
+    custom_domains: Option<Vec<String>>,
+) -> AppResult<serde_json::Value> {
+    if proxy_type.requires_remote_port() {
+        let mut options: PortOptions = serde_json::from_value(current)?;
+        if let Some(remote_port) = remote_port {
+            validate_port(remote_port, "remotePort")?;
+            options.remote_port = remote_port;
+        }
+        return Ok(serde_json::to_value(options)?);
+    }
+
+    let mut options: DomainOptions = serde_json::from_value(current)?;
+    if let Some(custom_domains) = custom_domains {
+        options.custom_domains = normalize_domains(custom_domains)?;
+    }
+    Ok(serde_json::to_value(options)?)
+}
+
+fn normalize_domains(domains: Vec<String>) -> AppResult<Vec<String>> {
+    let cleaned = domains
+        .into_iter()
+        .map(|domain| domain.trim().to_string())
+        .filter(|domain| !domain.is_empty())
+        .collect::<Vec<_>>();
+    if cleaned.is_empty() {
+        return Err(AppError::Validation(
+            "customDomains must include at least one domain".into(),
+        ));
+    }
+    Ok(cleaned)
 }
 
 fn ensure_profile_exists(db: &Database, profile_id: &str) -> AppResult<()> {
@@ -216,6 +298,35 @@ mod tests {
         assert_eq!(updated.local_port, 2222);
         assert!(!updated.enabled);
         assert_eq!(list_proxies(&db, &profile_id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn creates_http_proxy_with_domains() {
+        let db = Database::open_in_memory().unwrap();
+        let profile_id = seed_profile(&db);
+        let created = create_proxy(
+            &db,
+            CreateProxyRequest {
+                profile_id,
+                name: "web".into(),
+                proxy_type: ProxyType::Http,
+                local_ip: "127.0.0.1".into(),
+                local_port: 8080,
+                remote_port: None,
+                custom_domains: Some(vec!["app.example.com".into()]),
+                enabled: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(created.proxy_type, ProxyType::Http);
+        assert_eq!(
+            created
+                .options
+                .get("customDomains")
+                .and_then(|value| value.as_array())
+                .map(|items| items.len()),
+            Some(1)
+        );
     }
 
     #[test]

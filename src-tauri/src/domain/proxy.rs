@@ -28,13 +28,32 @@ impl ProxyType {
             _ => None,
         }
     }
+
+    pub fn requires_remote_port(&self) -> bool {
+        matches!(self, Self::Tcp | Self::Udp)
+    }
+
+    pub fn requires_custom_domains(&self) -> bool {
+        matches!(self, Self::Http | Self::Https)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TcpOptions {
+pub struct PortOptions {
     pub remote_port: u16,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainOptions {
+    pub custom_domains: Vec<String>,
+}
+
+pub type TcpOptions = PortOptions;
+pub type UdpOptions = PortOptions;
+pub type HttpOptions = DomainOptions;
+pub type HttpsOptions = DomainOptions;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +72,34 @@ pub struct ProxyRecord {
     pub deleted_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProxyRequest {
+    pub profile_id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub proxy_type: ProxyType,
+    #[serde(default = "default_local_ip")]
+    pub local_ip: String,
+    pub local_port: u16,
+    pub remote_port: Option<u16>,
+    pub custom_domains: Option<Vec<String>>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProxyRequest {
+    pub name: Option<String>,
+    pub local_ip: Option<String>,
+    pub local_port: Option<u16>,
+    pub remote_port: Option<u16>,
+    pub custom_domains: Option<Vec<String>>,
+    pub enabled: Option<bool>,
+}
+
+/// Backward-compatible TCP create payload used by older callers/tests.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateTcpProxyRequest {

@@ -1,6 +1,8 @@
 use serde::Serialize;
 
-use crate::domain::proxy::{ProxyRecord, ProxyType, TcpOptions};
+use crate::domain::proxy::{
+    DomainOptions, PortOptions, ProxyRecord, ProxyType,
+};
 use crate::domain::profile::ServerProfile;
 use crate::domain::secret::SecretString;
 use crate::error::{AppError, AppResult};
@@ -33,6 +35,8 @@ struct FrpcProxy {
     local_port: u16,
     #[serde(rename = "remotePort", skip_serializing_if = "Option::is_none")]
     remote_port: Option<u16>,
+    #[serde(rename = "customDomains", skip_serializing_if = "Option::is_none")]
+    custom_domains: Option<Vec<String>>,
 }
 
 pub fn generate(
@@ -73,21 +77,36 @@ pub fn generate(
 
 fn map_proxy(proxy: &ProxyRecord) -> AppResult<FrpcProxy> {
     match &proxy.proxy_type {
-        ProxyType::Tcp => {
-            let options: TcpOptions = serde_json::from_value(proxy.options.clone())?;
+        ProxyType::Tcp | ProxyType::Udp => {
+            let options: PortOptions = serde_json::from_value(proxy.options.clone())?;
             Ok(FrpcProxy {
                 name: proxy.name.clone(),
-                proxy_type: "tcp".into(),
+                proxy_type: proxy.proxy_type.as_str().into(),
                 enabled: proxy.enabled,
                 local_ip: proxy.local_ip.clone(),
                 local_port: proxy.local_port,
                 remote_port: Some(options.remote_port),
+                custom_domains: None,
             })
         }
-        other => Err(AppError::Validation(format!(
-            "proxy type {} is not supported in v0.1 config generation",
-            other.as_str()
-        ))),
+        ProxyType::Http | ProxyType::Https => {
+            let options: DomainOptions = serde_json::from_value(proxy.options.clone())?;
+            if options.custom_domains.is_empty() {
+                return Err(AppError::Validation(format!(
+                    "proxy {} requires at least one custom domain",
+                    proxy.name
+                )));
+            }
+            Ok(FrpcProxy {
+                name: proxy.name.clone(),
+                proxy_type: proxy.proxy_type.as_str().into(),
+                enabled: proxy.enabled,
+                local_ip: proxy.local_ip.clone(),
+                local_port: proxy.local_port,
+                remote_port: None,
+                custom_domains: Some(options.custom_domains),
+            })
+        }
     }
 }
 
@@ -97,9 +116,8 @@ mod tests {
     use crate::domain::proxy::ProxyType;
     use crate::domain::profile::RuntimePolicy;
 
-    #[test]
-    fn generates_tcp_toml_and_redacts_token() {
-        let profile = ServerProfile {
+    fn sample_profile() -> ServerProfile {
+        ServerProfile {
             id: "p1".into(),
             name: "Home".into(),
             server_addr: "frps.example.com".into(),
@@ -117,7 +135,11 @@ mod tests {
             created_at: "now".into(),
             updated_at: "now".into(),
             deleted_at: None,
-        };
+        }
+    }
+
+    #[test]
+    fn generates_tcp_toml_and_redacts_token() {
         let proxy = ProxyRecord {
             id: "x1".into(),
             profile_id: "p1".into(),
@@ -133,13 +155,36 @@ mod tests {
         };
         let token = SecretString::new("super-secret-token");
 
-        let raw = generate(&profile, &[proxy.clone()], Some(&token), false).unwrap();
+        let raw = generate(&sample_profile(), &[proxy.clone()], Some(&token), false).unwrap();
         assert!(raw.contains("serverAddr = \"frps.example.com\""));
         assert!(raw.contains("remotePort = 6000"));
         assert!(raw.contains("super-secret-token"));
 
-        let redacted = generate(&profile, &[proxy], Some(&token), true).unwrap();
+        let redacted = generate(&sample_profile(), &[proxy], Some(&token), true).unwrap();
         assert!(redacted.contains("token = \"***\""));
         assert!(!redacted.contains("super-secret-token"));
+    }
+
+    #[test]
+    fn generates_http_custom_domains() {
+        let proxy = ProxyRecord {
+            id: "x2".into(),
+            profile_id: "p1".into(),
+            name: "web".into(),
+            proxy_type: ProxyType::Http,
+            enabled: true,
+            local_ip: "127.0.0.1".into(),
+            local_port: 8080,
+            options: serde_json::json!({ "customDomains": ["app.example.com"] }),
+            created_at: "now".into(),
+            updated_at: "now".into(),
+            deleted_at: None,
+        };
+        let token = SecretString::new("token");
+        let raw = generate(&sample_profile(), &[proxy], Some(&token), true).unwrap();
+        assert!(raw.contains("type = \"http\""));
+        assert!(raw.contains("customDomains"));
+        assert!(raw.contains("app.example.com"));
+        assert!(!raw.contains("remotePort"));
     }
 }

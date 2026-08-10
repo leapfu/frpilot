@@ -52,6 +52,7 @@ import {
 import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
 import {
   createProfile,
+  createProxy,
   createTcpProxy,
   deleteProfile,
   deleteProxy,
@@ -70,8 +71,8 @@ import {
   stopProfile,
   switchProfileRuntime,
   updateProfile,
+  updateProxy,
   updateSettings,
-  updateTcpProxy,
 } from "./lib/tauri";
 import type {
   AppInfo,
@@ -583,20 +584,23 @@ function App() {
         throw new Error("请在桌面应用中管理隧道");
       }
       if (tunnelEditor.mode === "create") {
-        await createTcpProxy({
+        await createProxy({
           profileId: input.profileId ?? tunnelEditor.profileId,
           name: input.name,
+          type: input.type,
           localIp: input.localIp,
           localPort: input.localPort,
           remotePort: input.remotePort,
+          customDomains: input.customDomains,
           enabled: input.enabled,
         });
       } else if (tunnelEditor.proxy) {
-        await updateTcpProxy(tunnelEditor.proxy.id, {
+        await updateProxy(tunnelEditor.proxy.id, {
           name: input.name,
           localIp: input.localIp,
           localPort: input.localPort,
           remotePort: input.remotePort,
+          customDomains: input.customDomains,
           enabled: input.enabled,
         });
       }
@@ -899,7 +903,7 @@ function App() {
               {tunnels.length === 0 ? (
                 <EmptyState
                   title="还没有隧道"
-                  description="先添加服务器，或在服务器详情中创建 TCP 隧道。"
+                  description="先添加服务器，或创建 TCP / UDP / HTTP / HTTPS 隧道。"
                   actionLabel="添加服务器"
                   onAction={() => {
                     setFormError(null);
@@ -1219,12 +1223,21 @@ function App() {
             tunnelEditor.proxy
               ? {
                   name: tunnelEditor.proxy.name,
+                  type: tunnelEditor.proxy.type,
                   localIp: tunnelEditor.proxy.localIp,
                   localPort: tunnelEditor.proxy.localPort,
                   remotePort:
                     typeof tunnelEditor.proxy.options.remotePort === "number"
                       ? tunnelEditor.proxy.options.remotePort
-                      : Number(tunnelEditor.proxy.options.remotePort ?? 0),
+                      : Number(tunnelEditor.proxy.options.remotePort ?? 0) ||
+                        undefined,
+                  customDomains: Array.isArray(
+                    tunnelEditor.proxy.options.customDomains,
+                  )
+                    ? (tunnelEditor.proxy.options.customDomains as unknown[]).filter(
+                        (item): item is string => typeof item === "string",
+                      )
+                    : undefined,
                   enabled: tunnelEditor.proxy.enabled,
                 }
               : undefined
