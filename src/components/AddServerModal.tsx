@@ -104,7 +104,7 @@ export function AddServerModal({
             />
           </label>
           <label>
-            <span>Token</span>
+            <span>认证令牌</span>
             <input
               required
               type="password"

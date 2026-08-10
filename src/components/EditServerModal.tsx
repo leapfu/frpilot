@@ -143,7 +143,7 @@ export function EditServerModal({
             />
           </label>
           <label>
-            <span>Token（可选）</span>
+            <span>认证令牌（可选）</span>
             <input
               type="password"
               value={token}
