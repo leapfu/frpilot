@@ -8,16 +8,6 @@ pub enum CloseBehavior {
     Ask,
 }
 
-impl CloseBehavior {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Tray => "tray",
-            Self::Quit => "quit",
-            Self::Ask => "ask",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationSettings {

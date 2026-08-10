@@ -12,17 +12,6 @@ pub enum ProcessState {
 }
 
 impl ProcessState {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Stopped => "stopped",
-            Self::Starting => "starting",
-            Self::Running => "running",
-            Self::Reconnecting => "reconnecting",
-            Self::Stopping => "stopping",
-            Self::Failed => "failed",
-        }
-    }
-
     pub fn is_active(&self) -> bool {
         matches!(
             self,
