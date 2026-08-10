@@ -60,10 +60,14 @@ pub fn start_profile(
 
 pub fn stop_profile(
     app: &AppHandle,
+    app_data_dir: &std::path::Path,
     processes: &Arc<ProcessRegistry>,
     profile_id: &str,
 ) -> AppResult<ConnectionSnapshot> {
-    processes.stop(app, profile_id)
+    let snapshot = processes.stop(app, profile_id)?;
+    // Cover the case where UI has no live handle but a pidfile orphan remains.
+    let _ = crate::frpc::orphan::terminate_recorded_orphan(app_data_dir, profile_id);
+    Ok(snapshot)
 }
 
 pub fn restart_profile(
@@ -74,7 +78,7 @@ pub fn restart_profile(
     processes: &Arc<ProcessRegistry>,
     profile_id: &str,
 ) -> AppResult<ConnectionSnapshot> {
-    let _ = processes.stop(app, profile_id)?;
+    let _ = stop_profile(app, app_data_dir, processes, profile_id)?;
     start_profile(app, db, credentials, app_data_dir, processes, profile_id)
 }
 
@@ -113,6 +117,7 @@ pub fn start_all_profiles(
 pub fn stop_all_profiles(
     app: &AppHandle,
     db: &Database,
+    app_data_dir: &std::path::Path,
     processes: &Arc<ProcessRegistry>,
 ) -> AppResult<BatchConnectionResult> {
     let profiles = profile_service::list_profiles(db)?;
@@ -120,7 +125,7 @@ pub fn stop_all_profiles(
     let mut failed = Vec::new();
 
     for profile in profiles {
-        match stop_profile(app, processes, &profile.id) {
+        match stop_profile(app, app_data_dir, processes, &profile.id) {
             Ok(snapshot) => succeeded.push(snapshot),
             Err(error) => failed.push(BatchFailure {
                 profile_id: profile.id,

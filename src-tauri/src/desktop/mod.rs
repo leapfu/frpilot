@@ -52,6 +52,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
                         let _ = crate::application::connection_service::stop_all_profiles(
                             app,
                             &db,
+                            &state.app_data_dir,
                             &state.processes,
                         );
                     }

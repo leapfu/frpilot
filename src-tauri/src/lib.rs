@@ -91,6 +91,16 @@ pub fn run() {
             let credentials: Arc<dyn infrastructure::credentials::CredentialStore> =
                 Arc::new(SystemCredentialStore::new());
 
+            let orphan_report = frpc::orphan::cleanup_orphaned_processes(&app_data_dir);
+            if !orphan_report.terminated.is_empty() || orphan_report.stale_removed > 0 {
+                eprintln!(
+                    "orphan cleanup: scanned={}, terminated={}, stale_removed={}",
+                    orphan_report.scanned,
+                    orphan_report.terminated.len(),
+                    orphan_report.stale_removed
+                );
+            }
+
             let auto_targets = application::profile_service::list_profiles(&database)
                 .unwrap_or_default()
                 .into_iter()

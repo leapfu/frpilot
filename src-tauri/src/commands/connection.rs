@@ -28,7 +28,7 @@ pub fn stop_profile(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> AppResult<ConnectionSnapshot> {
-    connection_service::stop_profile(&app, &state.processes, &profile_id)
+    connection_service::stop_profile(&app, &state.app_data_dir, &state.processes, &profile_id)
 }
 
 #[tauri::command]
@@ -69,7 +69,7 @@ pub fn stop_all_profiles(
     state: State<'_, AppState>,
 ) -> AppResult<BatchConnectionResult> {
     let db = lock_db(&state)?;
-    connection_service::stop_all_profiles(&app, &db, &state.processes)
+    connection_service::stop_all_profiles(&app, &db, &state.app_data_dir, &state.processes)
 }
 
 #[tauri::command]

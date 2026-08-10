@@ -130,7 +130,7 @@ impl ProcessRegistry {
     }
 
     pub fn stop(&self, app: &AppHandle, profile_id: &str) -> AppResult<ConnectionSnapshot> {
-        let child = {
+        let (child, work_dir) = {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
             let Some(process) = guard.get_mut(profile_id) else {
                 return Ok(ConnectionSnapshot {
@@ -147,7 +147,8 @@ impl ProcessRegistry {
             process.state = ProcessState::Stopping;
             let snapshot = process.to_snapshot();
             emit_state(app, &snapshot);
-            process.child.take()
+            let work_dir = process.launch.work_dir.clone();
+            (process.child.take(), work_dir)
         };
 
         if let Some(mut child) = child {
@@ -171,6 +172,8 @@ impl ProcessRegistry {
                 }
             }
         }
+
+        crate::frpc::orphan::clear_pid_record(&work_dir);
 
         {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -246,6 +249,15 @@ impl ProcessRegistry {
         let stderr = child.stderr.take();
         let pid = child.id();
         let started_at_rfc3339 = now_rfc3339();
+        let _ = crate::frpc::orphan::write_pid_record(
+            &launch.work_dir,
+            &crate::frpc::orphan::PidRecord {
+                profile_id: profile_id.to_string(),
+                pid,
+                config_path: launch.config_path.to_string_lossy().into_owned(),
+                runtime_path: launch.runtime_path.to_string_lossy().into_owned(),
+            },
+        );
 
         {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -341,11 +353,13 @@ impl ProcessRegistry {
                     Ok(Some(status)) => Some(status),
                     Ok(None) => None,
                     Err(error) => {
+                        let work_dir = process.launch.work_dir.clone();
                         process.state = ProcessState::Failed;
                         process.last_error = Some(format!("failed to poll frpc: {error}"));
                         process.child = None;
                         let snapshot = process.to_snapshot();
                         drop(guard);
+                        crate::frpc::orphan::clear_pid_record(&work_dir);
                         emit_state(app, &snapshot);
                         return;
                     }
@@ -353,6 +367,16 @@ impl ProcessRegistry {
             };
 
             if let Some(status) = exit_status {
+                let work_dir = {
+                    let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+                    guard
+                        .get(profile_id)
+                        .map(|process| process.launch.work_dir.clone())
+                };
+                if let Some(work_dir) = work_dir.as_ref() {
+                    crate::frpc::orphan::clear_pid_record(work_dir);
+                }
+
                 let decision = {
                     let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
                     let Some(process) = guard.get_mut(profile_id) else {
