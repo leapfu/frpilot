@@ -1219,6 +1219,24 @@ input[type="number"]::-webkit-inner-spin-button {
   flex-shrink: 0;
 }
 
+.discovered-runtime-scanning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  color: var(--status-starting-fg);
+  background: var(--status-starting-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.discovered-runtime-list-busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 .discovered-runtime-header strong {
   display: block;
   font-size: 13px;

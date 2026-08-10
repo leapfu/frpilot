@@ -23,6 +23,7 @@ export function RuntimePanel({
   runtimes,
   discovered = [],
   discovering = false,
+  scanMessage = null,
   importingPath = null,
   busy = false,
   error = null,
@@ -37,6 +38,7 @@ export function RuntimePanel({
   runtimes: RuntimeSummary[];
   discovered?: DiscoveredSystemRuntime[];
   discovering?: boolean;
+  scanMessage?: string | null;
   importingPath?: string | null;
   busy?: boolean;
   error?: string | null;
@@ -120,16 +122,22 @@ export function RuntimePanel({
           </div>
         </div>
 
-        {discovering && discovered.length === 0 ? (
+        {discovering && (
+          <div className="discovered-runtime-scanning" role="status" aria-live="polite">
+            <RefreshCcw size={16} className="icon-spin" aria-hidden="true" />
+            <span>{scanMessage ?? "正在扫描本机 frpc…"}</span>
+          </div>
+        )}
+
+        {!discovering && discovered.length === 0 ? (
           <p className="discovered-runtime-empty">
-            正在扫描本机 frpc（常见目录 + 用户主目录）…
+            未发现本机 frpc。点击「重新扫描」进行深度搜索，或使用「选择文件夹」定位解压目录。
           </p>
-        ) : discovered.length === 0 ? (
-          <p className="discovered-runtime-empty">
-            未发现本机 frpc。试试「选择文件夹」定位解压目录，或使用「导入自定义版本」填写完整路径。
-          </p>
-        ) : (
-          <div className="discovered-runtime-list" role="list">
+        ) : discovered.length > 0 ? (
+          <div
+            className={`discovered-runtime-list ${discovering ? "discovered-runtime-list-busy" : ""}`}
+            role="list"
+          >
             {discovered.map((item) => (
               <div className="discovered-runtime-item" role="listitem" key={item.path}>
                 <div className="discovered-runtime-meta">
@@ -157,7 +165,7 @@ export function RuntimePanel({
               </div>
             ))}
           </div>
-        )}
+        ) : null}
 
         {pendingDiscovered.length > 0 && (
           <p className="discovered-runtime-hint">

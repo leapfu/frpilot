@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use tauri::State;
 
 use crate::application::runtime_service::{
@@ -7,7 +9,9 @@ use crate::commands::{lock_db, AppState};
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{DiscoveredSystemRuntime, RuntimeRecord};
 use crate::domain::views::RuntimeSummaryView;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
+use crate::frpc::runtime_discover;
+use crate::infrastructure::database::runtime_repo;
 
 #[tauri::command]
 pub fn list_runtimes(state: State<'_, AppState>) -> AppResult<Vec<RuntimeSummaryView>> {
@@ -16,20 +20,46 @@ pub fn list_runtimes(state: State<'_, AppState>) -> AppResult<Vec<RuntimeSummary
 }
 
 #[tauri::command]
-pub fn discover_system_runtimes(
+pub async fn discover_system_runtimes(
     state: State<'_, AppState>,
+    deep: bool,
 ) -> AppResult<Vec<DiscoveredSystemRuntime>> {
-    let db = lock_db(&state)?;
-    runtime_service::discover_system_runtimes(&db)
+    let installed = {
+        let db = lock_db(&state)?;
+        runtime_repo::list(db.connection())?
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime_discover::discover_system_runtimes(&installed, deep)
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("runtime scan task failed: {error}")))
 }
 
 #[tauri::command]
-pub fn discover_runtimes_in_folder(
+pub async fn discover_runtimes_in_folder(
     state: State<'_, AppState>,
     folder: String,
 ) -> AppResult<Vec<DiscoveredSystemRuntime>> {
-    let db = lock_db(&state)?;
-    runtime_service::discover_runtimes_in_folder(&db, &folder)
+    let folder = folder.trim().to_string();
+    if folder.is_empty() {
+        return Err(AppError::Validation("请选择有效的文件夹路径".into()));
+    }
+    let root = PathBuf::from(&folder);
+    if !root.is_dir() {
+        return Err(AppError::Validation("请选择有效的文件夹路径".into()));
+    }
+
+    let installed = {
+        let db = lock_db(&state)?;
+        runtime_repo::list(db.connection())?
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime_discover::discover_runtimes_in_folder(&installed, &root)
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("folder scan task failed: {error}")))
 }
 
 #[tauri::command]

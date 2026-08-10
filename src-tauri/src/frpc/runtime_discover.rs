@@ -16,10 +16,13 @@ const FOLDER_SCAN_MAX_HITS: usize = 16;
 
 pub fn discover_system_runtimes(
     installed: &[RuntimeRecord],
+    deep: bool,
 ) -> Vec<DiscoveredSystemRuntime> {
     let binary_name = binary_file_name();
     let mut candidates = quick_candidate_paths(binary_name);
-    candidates.extend(deep_home_candidate_paths(binary_name));
+    if deep {
+        candidates.extend(deep_home_candidate_paths(binary_name));
+    }
     probe_candidates(installed, candidates, false)
 }
 
@@ -396,7 +399,7 @@ mod tests {
             return;
         }
 
-        let found = super::discover_system_runtimes(&[]);
+        let found = super::discover_system_runtimes(&[], true);
         assert!(
             found.iter().any(|item| item.path == candidate.to_string_lossy()),
             "expected {:?} in {:?}",

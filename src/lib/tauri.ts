@@ -201,9 +201,11 @@ export async function cleanupUnusedRuntimes(): Promise<CleanupUnusedRuntimesResu
   return invoke<CleanupUnusedRuntimesResult>("cleanup_unused_runtimes");
 }
 
-export async function discoverSystemRuntimes(): Promise<DiscoveredSystemRuntime[]> {
+export async function discoverSystemRuntimes(
+  deep = false,
+): Promise<DiscoveredSystemRuntime[]> {
   requireTauri();
-  return invoke<DiscoveredSystemRuntime[]>("discover_system_runtimes");
+  return invoke<DiscoveredSystemRuntime[]>("discover_system_runtimes", { deep });
 }
 
 export async function discoverRuntimesInFolder(

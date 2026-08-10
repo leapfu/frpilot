@@ -143,6 +143,7 @@ function App() {
     DiscoveredSystemRuntime[]
   >([]);
   const [discoveringRuntimes, setDiscoveringRuntimes] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [importingRuntimePath, setImportingRuntimePath] = useState<string | null>(
     null,
   );
@@ -237,21 +238,28 @@ function App() {
     setLiveMode(true);
   }, []);
 
-  const refreshDiscoveredRuntimes = useCallback(async () => {
+  const refreshDiscoveredRuntimes = useCallback(async (deep = true) => {
     if (!isTauri()) {
       setDiscoveredRuntimes([]);
       return;
     }
     setDiscoveringRuntimes(true);
+    setScanMessage(
+      deep ? "正在深度扫描（常见目录 + 用户主目录）…" : "正在快速扫描常见目录…",
+    );
     setFormError(null);
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve());
+    });
     try {
-      const found = await discoverSystemRuntimes();
+      const found = await discoverSystemRuntimes(deep);
       setDiscoveredRuntimes(found);
     } catch (error) {
       setDiscoveredRuntimes([]);
       setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setDiscoveringRuntimes(false);
+      setScanMessage(null);
     }
   }, []);
 
@@ -260,7 +268,6 @@ function App() {
       setFormError("请在桌面应用中选择文件夹扫描");
       return;
     }
-    setDiscoveringRuntimes(true);
     setFormError(null);
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
@@ -272,6 +279,11 @@ function App() {
       if (!selected || Array.isArray(selected)) {
         return;
       }
+      setDiscoveringRuntimes(true);
+      setScanMessage("正在扫描所选文件夹…");
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => resolve());
+      });
       const found = await discoverRuntimesInFolder(selected);
       setDiscoveredRuntimes((current) => mergeDiscoveredRuntimes(current, found));
       if (found.length === 0) {
@@ -281,6 +293,7 @@ function App() {
       setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setDiscoveringRuntimes(false);
+      setScanMessage(null);
     }
   }, []);
 
@@ -378,7 +391,7 @@ function App() {
     if (activeNavigation !== "runtimes") {
       return;
     }
-    refreshDiscoveredRuntimes().catch(() => undefined);
+    refreshDiscoveredRuntimes(false).catch(() => undefined);
   }, [activeNavigation, refreshDiscoveredRuntimes]);
 
   useEffect(() => {
@@ -1367,6 +1380,7 @@ function App() {
               runtimes={runtimeList}
               discovered={discoveredRuntimes}
               discovering={discoveringRuntimes}
+              scanMessage={scanMessage}
               importingPath={importingRuntimePath}
               busy={formBusy}
               error={formError || actionError}
@@ -1381,7 +1395,7 @@ function App() {
                 setShowOfficialReleases(true);
               }}
               onRefreshDiscovered={() => {
-                refreshDiscoveredRuntimes().catch(() => undefined);
+                refreshDiscoveredRuntimes(true).catch(() => undefined);
               }}
               onBrowseFolder={() => {
                 scanFolderForRuntimes().catch(() => undefined);

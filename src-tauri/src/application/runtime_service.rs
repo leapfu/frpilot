@@ -63,7 +63,7 @@ pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<(
         return Ok(());
     }
 
-    let discovered = discover_system_runtimes(db)?;
+    let discovered = discover_system_runtimes(db, false)?;
     let Some(candidate) = discovered.into_iter().find(|item| !item.already_imported) else {
         return Ok(());
     };
@@ -164,26 +164,12 @@ pub fn cleanup_unused_runtimes(
     })
 }
 
-pub fn discover_system_runtimes(db: &Database) -> AppResult<Vec<DiscoveredSystemRuntime>> {
-    let installed = runtime_repo::list(db.connection())?;
-    Ok(runtime_discover::discover_system_runtimes(&installed))
-}
-
-pub fn discover_runtimes_in_folder(
+pub fn discover_system_runtimes(
     db: &Database,
-    folder: &str,
+    deep: bool,
 ) -> AppResult<Vec<DiscoveredSystemRuntime>> {
     let installed = runtime_repo::list(db.connection())?;
-    let path = std::path::Path::new(folder.trim());
-    if folder.trim().is_empty() || !path.is_dir() {
-        return Err(AppError::Validation(
-            "请选择有效的文件夹路径".into(),
-        ));
-    }
-    Ok(runtime_discover::discover_runtimes_in_folder(
-        &installed,
-        path,
-    ))
+    Ok(runtime_discover::discover_system_runtimes(&installed, deep))
 }
 
 pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {
