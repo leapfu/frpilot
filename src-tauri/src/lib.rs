@@ -211,6 +211,8 @@ pub fn run() {
             commands::config::verify_and_save_profile_config,
             commands::config::list_config_backups,
             commands::config::restore_config_backup,
+            commands::diagnostics::check_local_port,
+            commands::diagnostics::run_diagnostics,
             commands::workspace::list_profile_summaries,
             commands::workspace::list_runtime_summaries,
             commands::connection::start_profile,

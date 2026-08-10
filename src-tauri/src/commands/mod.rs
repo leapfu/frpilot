@@ -1,5 +1,6 @@
 pub mod config;
 pub mod connection;
+pub mod diagnostics;
 pub mod profile;
 pub mod proxy;
 pub mod runtime;

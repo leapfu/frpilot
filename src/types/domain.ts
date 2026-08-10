@@ -283,6 +283,30 @@ export interface ExportConfigResult {
   proxyCount: number;
 }
 
+export type CheckStatus = "pass" | "warn" | "fail" | "skip";
+
+export interface DiagnosticsCheck {
+  id: string;
+  status: CheckStatus;
+  title: string;
+  detail: string;
+  fixHint?: string | null;
+}
+
+export interface DiagnosticsReport {
+  profileId: string;
+  checks: DiagnosticsCheck[];
+  finishedAt: string;
+}
+
+export interface PortCheckResult {
+  host: string;
+  port: number;
+  status: CheckStatus;
+  listening: boolean;
+  detail: string;
+}
+
 export interface HostTarget {
   platform: string;
   architecture: string;

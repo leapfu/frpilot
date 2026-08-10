@@ -1781,6 +1781,54 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 11px;
 }
 
+.diagnostics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diagnostics-row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.diagnostics-row strong {
+  display: block;
+  font-size: 12px;
+}
+
+.diagnostics-row span,
+.diag-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  margin-top: 2px;
+}
+
+.diag-status {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.diag-pass { color: var(--green, #1f8f5f); }
+.diag-warn { color: var(--amber, #b7791f); }
+.diag-fail { color: var(--red); }
+.diag-skip { color: var(--muted); }
+
+.port-check-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .form-hint {
   margin: 0;
   color: var(--muted);

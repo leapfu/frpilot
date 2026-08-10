@@ -1,5 +1,6 @@
 pub mod config_service;
 pub mod connection_service;
+pub mod diagnostics_service;
 pub mod profile_service;
 pub mod proxy_service;
 pub mod runtime_service;

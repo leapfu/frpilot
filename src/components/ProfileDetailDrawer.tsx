@@ -8,12 +8,14 @@ import {
   exportProfileConfig,
   previewProfileConfig,
   restoreConfigBackup,
+  runDiagnostics,
   verifyAndSaveProfileConfig,
 } from "../lib/tauri";
 import type {
   ConfigBackupInfo,
   ConfigPreview,
   ConfigVerifyResult,
+  DiagnosticsReport,
   ProxyRecord,
   ServerProfileSummary,
 } from "../types/domain";
@@ -43,6 +45,7 @@ export function ProfileDetailDrawer({
     null,
   );
   const [backups, setBackups] = useState<ConfigBackupInfo[]>([]);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
@@ -158,6 +161,25 @@ export function ProfileDetailDrawer({
     } catch (verifyError) {
       setError(
         verifyError instanceof Error ? verifyError.message : String(verifyError),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDiagnostics() {
+    if (!isTauri()) {
+      setError("请在桌面应用中运行诊断");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const report = await runDiagnostics(profile.id);
+      setDiagnostics(report);
+    } catch (diagError) {
+      setError(
+        diagError instanceof Error ? diagError.message : String(diagError),
       );
     } finally {
       setBusy(false);
@@ -318,6 +340,43 @@ export function ProfileDetailDrawer({
           )}
           {restoreMessage && <p className="verify-ok">{restoreMessage}</p>}
         </div>
+
+        {liveMode && (
+          <div className="drawer-section">
+            <div className="section-heading compact-heading">
+              <h3>诊断</h3>
+              <button
+                className="filter-button compact"
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDiagnostics()}
+              >
+                {diagnostics ? "重新诊断" : "开始诊断"}
+              </button>
+            </div>
+            {!diagnostics && (
+              <p className="form-hint">检查运行时、Token、DNS、frps 端口和本地服务。</p>
+            )}
+            {diagnostics && (
+              <div className="diagnostics-list">
+                {diagnostics.checks.map((check) => (
+                  <div className="diagnostics-row" key={check.id}>
+                    <span className={`diag-status diag-${check.status}`}>
+                      {check.status.toUpperCase()}
+                    </span>
+                    <div>
+                      <strong>{check.title}</strong>
+                      <span>{check.detail}</span>
+                      {check.fixHint && (
+                        <em className="diag-hint">{check.fixHint}</em>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {liveMode && (
           <div className="drawer-section">

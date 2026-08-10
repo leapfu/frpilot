@@ -10,6 +10,8 @@ import type {
   ExportConfigResult,
   ImportTomlPreview,
   ImportTomlResult,
+  DiagnosticsReport,
+  PortCheckResult,
   ConnectionSnapshot,
   CreateProfileRequest,
   CreateProxyRequest,
@@ -254,6 +256,21 @@ export async function restoreConfigBackup(
     profileId,
     fileName,
   });
+}
+
+export async function checkLocalPort(
+  host: string,
+  port: number,
+): Promise<PortCheckResult> {
+  requireTauri();
+  return invoke<PortCheckResult>("check_local_port", { host, port });
+}
+
+export async function runDiagnostics(
+  profileId: string,
+): Promise<DiagnosticsReport> {
+  requireTauri();
+  return invoke<DiagnosticsReport>("run_diagnostics", { profileId });
 }
 
 export async function startProfile(

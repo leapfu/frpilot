@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { checkLocalPort, isTauri } from "../lib/tauri";
 import type { ProxyType } from "../types/domain";
 
 export interface TunnelFormInput {
@@ -52,6 +53,8 @@ export function TunnelModal({
     initialProfileId ?? profiles?.[0]?.id ?? "",
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [portHint, setPortHint] = useState<string | null>(null);
+  const [portBusy, setPortBusy] = useState(false);
 
   useEffect(() => {
     setName(initial?.name ?? "");
@@ -63,10 +66,28 @@ export function TunnelModal({
     setEnabled(initial?.enabled ?? true);
     setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
     setConfirmDelete(false);
+    setPortHint(null);
   }, [initial, initialProfileId, profiles]);
 
   const needsRemotePort = proxyType === "tcp" || proxyType === "udp";
   const needsDomains = proxyType === "http" || proxyType === "https";
+
+  async function handleCheckPort() {
+    if (!isTauri()) {
+      setPortHint("请在桌面应用中检查端口");
+      return;
+    }
+    setPortBusy(true);
+    setPortHint(null);
+    try {
+      const result = await checkLocalPort(localIp.trim(), Number(localPort));
+      setPortHint(result.detail);
+    } catch (err) {
+      setPortHint(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPortBusy(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -179,6 +200,19 @@ export function TunnelModal({
               onChange={(event) => setLocalPort(event.target.value)}
             />
           </label>
+          {proxyType !== "udp" && (
+            <div className="full-span port-check-row">
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={busy || portBusy}
+                onClick={() => void handleCheckPort()}
+              >
+                {portBusy ? "检查中…" : "检查本地端口"}
+              </button>
+              {portHint && <p className="form-hint">{portHint}</p>}
+            </div>
+          )}
           {needsRemotePort && (
             <label>
               <span>远程端口</span>
