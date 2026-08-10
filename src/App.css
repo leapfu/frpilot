@@ -409,6 +409,7 @@ input[type="number"]::-webkit-inner-spin-button {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  background: var(--paper);
 }
 
 .topbar {
@@ -679,7 +680,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .map-node small {
   position: absolute;
   top: 57px;
-  color: #718984;
+  color: var(--muted);
   font-family: "IBM Plex Mono", monospace;
   font-size: 7px;
   letter-spacing: 0.15em;
@@ -1093,9 +1094,9 @@ input[type="number"]::-webkit-inner-spin-button {
 .drawer-header h2 { margin: 8px 0 5px; font-size: 23px; letter-spacing: -0.04em; }
 .drawer-header p { margin: 0; color: var(--faint); font-family: "IBM Plex Mono", monospace; font-size: 9px; }
 .drawer-runtime { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 18px; padding: 15px; background: var(--drawer-runtime-bg); border: 1px solid var(--drawer-runtime-border); border-radius: 10px; }
-.drawer-runtime span { grid-row: 1 / 3; align-self: center; color: #5f756f; font-size: 9px; }
+.drawer-runtime span { grid-row: 1 / 3; align-self: center; color: var(--muted); font-size: 9px; }
 .drawer-runtime strong { font-family: "IBM Plex Mono", monospace; font-size: 11px; }
-.drawer-runtime small { justify-self: end; color: #70837e; font-size: 8px; }
+.drawer-runtime small { justify-self: end; color: var(--faint); font-size: 8px; }
 .drawer-section { margin-top: 24px; }
 .drawer-section h3 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .drawer-tunnel { display: grid; grid-template-columns: 7px 1fr auto; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
