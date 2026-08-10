@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -243,7 +243,35 @@ pub fn verify_and_save_config(
     app_data_dir: &Path,
     profile_id: &str,
 ) -> AppResult<ConfigVerifyResult> {
-    let mut profile = profile_service::get_profile(db, profile_id)?;
+    let draft = prepare_verify_config(db, credentials, app_data_dir, profile_id)?;
+    let verify = match config_validator::verify_config(&draft.runtime_path, &draft.temp_path) {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = fs::remove_file(&draft.temp_path);
+            return Err(error);
+        }
+    };
+    finish_verify_config(db, app_data_dir, draft, verify)
+}
+
+#[derive(Debug)]
+pub struct VerifyDraft {
+    pub profile_id: String,
+    pub profile: ServerProfile,
+    pub runtime_id: String,
+    pub runtime_version: String,
+    pub runtime_path: PathBuf,
+    pub temp_path: PathBuf,
+    pub content: String,
+}
+
+pub fn prepare_verify_config(
+    db: &Database,
+    credentials: &dyn CredentialStore,
+    app_data_dir: &Path,
+    profile_id: &str,
+) -> AppResult<VerifyDraft> {
+    let profile = profile_service::get_profile(db, profile_id)?;
     let proxies = proxy_repo::list_by_profile(db.connection(), profile_id)?;
     let runtime = runtime_service::resolve_runtime_for_profile(
         db,
@@ -263,22 +291,30 @@ pub fn verify_and_save_config(
     let temp_path = profile_dir.join(format!("frpc.verify.{}.toml", Uuid::new_v4()));
     fs::write(&temp_path, &content).map_err(io_error)?;
 
-    let verify = config_validator::verify_config(Path::new(&runtime.managed_path), &temp_path);
-    let verify = match verify {
-        Ok(result) => result,
-        Err(error) => {
-            let _ = fs::remove_file(&temp_path);
-            return Err(error);
-        }
-    };
+    Ok(VerifyDraft {
+        profile_id: profile_id.to_string(),
+        profile,
+        runtime_id: runtime.id,
+        runtime_version: runtime.version,
+        runtime_path: PathBuf::from(runtime.managed_path),
+        temp_path,
+        content,
+    })
+}
 
+pub fn finish_verify_config(
+    db: &Database,
+    app_data_dir: &Path,
+    mut draft: VerifyDraft,
+    verify: config_validator::VerifyOutput,
+) -> AppResult<ConfigVerifyResult> {
     if !verify.valid {
-        let _ = fs::remove_file(&temp_path);
+        let _ = fs::remove_file(&draft.temp_path);
         return Ok(ConfigVerifyResult {
             valid: false,
-            profile_id: profile_id.to_string(),
-            runtime_id: runtime.id,
-            runtime_version: runtime.version,
+            profile_id: draft.profile_id,
+            runtime_id: draft.runtime_id,
+            runtime_version: draft.runtime_version,
             config_path: None,
             config_revision: None,
             sha256: None,
@@ -287,35 +323,36 @@ pub fn verify_and_save_config(
         });
     }
 
-    let final_path = paths::profile_config_path(app_data_dir, profile_id);
+    let final_path = paths::profile_config_path(app_data_dir, &draft.profile_id);
+    let backup_dir = paths::profile_backup_dir(app_data_dir, &draft.profile_id);
     if final_path.exists() {
         let backup_name = format!(
             "frpc.r{}.{}.toml",
-            profile.config_revision,
+            draft.profile.config_revision,
             chrono::Utc::now().format("%Y%m%d%H%M%S")
         );
         fs::copy(&final_path, backup_dir.join(backup_name)).map_err(io_error)?;
     }
 
-    fs::rename(&temp_path, &final_path).map_err(io_error)?;
-    let sha256 = hex::encode(Sha256::digest(content.as_bytes()));
-    profile.config_revision += 1;
-    profile.runtime_id = Some(runtime.id.clone());
-    profile.updated_at = now_rfc3339();
-    profile_repo::update(db.connection(), &profile)?;
+    fs::rename(&draft.temp_path, &final_path).map_err(io_error)?;
+    let sha256 = hex::encode(Sha256::digest(draft.content.as_bytes()));
+    draft.profile.config_revision += 1;
+    draft.profile.runtime_id = Some(draft.runtime_id.clone());
+    draft.profile.updated_at = now_rfc3339();
+    profile_repo::update(db.connection(), &draft.profile)?;
     crate::application::runtime_switch_service::prune_config_backups(
         app_data_dir,
-        profile_id,
+        &draft.profile_id,
         5,
     );
 
     Ok(ConfigVerifyResult {
         valid: true,
-        profile_id: profile_id.to_string(),
-        runtime_id: runtime.id,
-        runtime_version: runtime.version,
+        profile_id: draft.profile_id,
+        runtime_id: draft.runtime_id,
+        runtime_version: draft.runtime_version,
         config_path: Some(final_path.to_string_lossy().to_string()),
-        config_revision: Some(profile.config_revision),
+        config_revision: Some(draft.profile.config_revision),
         sha256: Some(sha256),
         message: verify.message,
         raw_output: verify.raw_output,

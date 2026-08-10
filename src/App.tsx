@@ -4,7 +4,6 @@ import {
   Boxes,
   CirclePlus,
   CircleStop,
-  FileClock,
   Gauge,
   HardDriveDownload,
   LayoutDashboard,
@@ -16,26 +15,35 @@ import {
   Search,
   ServerCog,
   Settings,
+  Stethoscope,
   TerminalSquare,
-  TriangleAlert,
 } from "lucide-react";
 import "./App.css";
 import { AddServerModal } from "./components/AddServerModal";
 import { ClosePromptModal } from "./components/ClosePromptModal";
+import {
+  CommandPalette,
+  commandPaletteShortcut,
+} from "./components/CommandPalette";
+import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import {
   EditServerModal,
   type EditServerInput,
 } from "./components/EditServerModal";
 import { ImportRuntimeModal } from "./components/ImportRuntimeModal";
 import { ImportTomlModal } from "./components/ImportTomlModal";
+import { EmptyState } from "./components/EmptyState";
+import { LogsPanel } from "./components/LogsPanel";
+import { MetricsGrid } from "./components/MetricsGrid";
 import { OfficialReleasesModal } from "./components/OfficialReleasesModal";
 import { ProfileDetailDrawer } from "./components/ProfileDetailDrawer";
 import { RuntimePanel } from "./components/RuntimePanel";
-import { ServerCard } from "./components/ServerCard";
+import { ServerSection } from "./components/ServerSection";
 import {
   TunnelModal,
   type TunnelFormInput,
 } from "./components/TunnelModal";
+import { UndoBanner } from "./components/UndoBanner";
 import {
   isPermissionGranted,
   requestPermission,
@@ -49,11 +57,11 @@ import {
   useConnectionControls,
   useLiveConnectionEvents,
 } from "./lib/connections";
+import { buildCommandItems } from "./lib/commandItems";
 import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
 import {
   createProfile,
   createProxy,
-  createTcpProxy,
   cleanupUnusedRuntimes,
   deleteProfile,
   deleteProxy,
@@ -84,7 +92,6 @@ import type {
   AppSettings,
   CloseBehavior,
   DiscoveredSystemRuntime,
-  LogLineEvent,
   NavigationId,
   ProxyRecord,
   RuntimePolicy,
@@ -104,6 +111,7 @@ const navigationBase: Array<{
   { id: "servers", label: "服务器", icon: ServerCog },
   { id: "tunnels", label: "隧道", icon: Network },
   { id: "logs", label: "日志", icon: TerminalSquare },
+  { id: "diagnostics", label: "诊断", icon: Stethoscope },
   { id: "runtimes", label: "运行时", icon: Boxes },
   { id: "settings", label: "设置", icon: Settings },
 ];
@@ -157,13 +165,14 @@ function App() {
     name: string;
   } | null>(null);
   const [deletedProfiles, setDeletedProfiles] = useState<ServerProfile[]>([]);
-  const [liveLogs, setLiveLogs] = useState<LogLineEvent[]>([]);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [showClosePrompt, setShowClosePrompt] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [appSettings, setAppSettings] = useState<AppSettings>({
     schemaVersion: 1,
     locale: "zh-CN",
     theme: "light",
-    closeBehavior: "tray",
+    closeBehavior: "ask",
     launchAtLogin: false,
     launchMinimized: false,
     defaultStartDelaySeconds: 0,
@@ -197,7 +206,7 @@ function App() {
       return;
     }
 
-    const [profileSummaries, runtimeSummaries, logs, settings, deleted] =
+    const [profileSummaries, runtimeSummaries, , settings, deleted] =
       await Promise.all([
         listProfileSummaries(),
         listRuntimeSummaries(),
@@ -207,7 +216,6 @@ function App() {
       ]);
     setProfiles(profileSummaries);
     setRuntimeList(runtimeSummaries.map(normalizeRuntime));
-    setLiveLogs(logs);
     setDeletedProfiles(deleted);
     setAppSettings({
       ...settings,
@@ -243,7 +251,7 @@ function App() {
     stopAll,
   } = useConnectionControls(setProfiles, refreshWorkspace);
 
-  useLiveConnectionEvents(setProfiles, setSelectedProfile, setLiveLogs);
+  useLiveConnectionEvents(setProfiles, setSelectedProfile);
 
   useEffect(() => {
     if (!deleteUndo) {
@@ -468,9 +476,10 @@ function App() {
         runtimePolicy: input.runtimePolicy,
         runtimeId: input.runtimeId,
       });
-      await createTcpProxy({
+      await createProxy({
         profileId: profile.id,
         name: "ssh",
+        type: "tcp",
         localIp: "127.0.0.1",
         localPort: 22,
         remotePort: 6000,
@@ -768,6 +777,7 @@ function App() {
   async function handleCleanupUnusedRuntimes() {
     setFormBusy(true);
     setFormError(null);
+    setActionSuccess(null);
     try {
       if (!isTauri()) {
         throw new Error("请在桌面应用中清理运行时");
@@ -776,19 +786,121 @@ function App() {
       await refreshWorkspace();
       await refreshDiscoveredRuntimes();
       if (result.deleted.length === 0) {
-        setActionError(result.message);
+        setActionSuccess(result.message);
       } else {
         const freed =
           result.freedBytes >= 1024 * 1024
             ? `${(result.freedBytes / (1024 * 1024)).toFixed(1)} MB`
             : `${Math.max(1, Math.round(result.freedBytes / 1024))} KB`;
-        setActionError(`${result.message}，释放约 ${freed}`);
+        setActionSuccess(`${result.message}，释放约 ${freed}`);
       }
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setFormBusy(false);
     }
+  }
+
+  function openAddServer() {
+    setFormError(null);
+    setActionError(null);
+    setActionSuccess(null);
+    setShowAddServer(true);
+  }
+
+  function openImportToml() {
+    setFormError(null);
+    setActionError(null);
+    setActionSuccess(null);
+    setShowImportToml(true);
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setShowCommandPalette(true);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const commandItems = useMemo(
+    () =>
+      buildCommandItems({
+        navigation: navigationBase,
+        profiles,
+        tunnels,
+        bulkBusy,
+        liveMode,
+        onNavigate: (id) => {
+          setActiveNavigation(id);
+          setSidebarOpen(false);
+        },
+        onOpenProfile: (profile) => {
+          setSelectedProfile(profile);
+          setActiveNavigation("servers");
+          setSidebarOpen(false);
+        },
+        onToggleConnection: (profile) => {
+          void toggleConnection(profile);
+        },
+        onAddServer: openAddServer,
+        onImportToml: openImportToml,
+        onImportRuntime: () => {
+          setFormError(null);
+          setActionError(null);
+          setShowImportRuntime(true);
+        },
+        onOfficialReleases: () => {
+          setFormError(null);
+          setShowOfficialReleases(true);
+        },
+        onRefresh: () => {
+          void refreshWorkspace();
+        },
+        onStartAll: () => {
+          void startAll();
+        },
+        onStopAll: () => {
+          void stopAll();
+        },
+      }),
+    [
+      profiles,
+      tunnels,
+      bulkBusy,
+      liveMode,
+      toggleConnection,
+      refreshWorkspace,
+      startAll,
+      stopAll,
+    ],
+  );
+
+  function renderWorkspaceFeedback() {
+    return (
+      <>
+        {(actionError || formError) && (
+          <p className="form-error" role="alert">
+            {actionError || formError}
+          </p>
+        )}
+        {actionSuccess && (
+          <p className="verify-ok" role="status">
+            {actionSuccess}
+          </p>
+        )}
+        {deleteUndo && (
+          <UndoBanner
+            name={deleteUndo.name}
+            busy={formBusy}
+            onUndo={() => void handleUndoDelete()}
+          />
+        )}
+      </>
+    );
   }
 
   return (
@@ -878,11 +990,16 @@ function App() {
           </div>
 
           <div className="topbar-actions">
-            <label className="search-box">
-              <Search size={16} />
-              <input aria-label="搜索服务器或隧道" placeholder="搜索服务器或隧道" />
-              <kbd>⌘ K</kbd>
-            </label>
+            <button
+              type="button"
+              className="search-box"
+              aria-label="打开命令面板"
+              onClick={() => setShowCommandPalette(true)}
+            >
+              <Search size={16} aria-hidden="true" />
+              <span className="search-box-placeholder">搜索服务器或隧道</span>
+              <kbd>{commandPaletteShortcut()}</kbd>
+            </button>
             <button
               className="secondary-button hide-small"
               type="button"
@@ -972,40 +1089,15 @@ function App() {
               </section>
 
               <MetricsGrid metrics={metrics} />
-              {(actionError || formError) && (
-                <p className="form-error" role="alert">
-                  {actionError || formError}
-                </p>
-              )}
-              {deleteUndo && (
-                <div className="undo-banner" role="status">
-                  <span>已删除服务器「{deleteUndo.name}」</span>
-                  <button
-                    className="filter-button compact"
-                    type="button"
-                    disabled={formBusy}
-                    onClick={() => void handleUndoDelete()}
-                  >
-                    撤销
-                  </button>
-                </div>
-              )}
+              {renderWorkspaceFeedback()}
               <ServerSection
                 profiles={profiles}
                 busyProfileId={busyProfileId}
                 onSelect={setSelectedProfile}
                 onToggleConnection={toggleConnection}
                 onRetry={retryConnection}
-                onAdd={() => {
-                  setFormError(null);
-                  setActionError(null);
-                  setShowAddServer(true);
-                }}
-                onImport={() => {
-                  setFormError(null);
-                  setActionError(null);
-                  setShowImportToml(true);
-                }}
+                onAdd={openAddServer}
+                onImport={openImportToml}
               />
             </>
           )}
@@ -1013,40 +1105,15 @@ function App() {
           {activeNavigation === "servers" && (
             <>
               <MetricsGrid metrics={metrics} />
-              {(actionError || formError) && (
-                <p className="form-error" role="alert">
-                  {actionError || formError}
-                </p>
-              )}
-              {deleteUndo && (
-                <div className="undo-banner" role="status">
-                  <span>已删除服务器「{deleteUndo.name}」</span>
-                  <button
-                    className="filter-button compact"
-                    type="button"
-                    disabled={formBusy}
-                    onClick={() => void handleUndoDelete()}
-                  >
-                    撤销
-                  </button>
-                </div>
-              )}
+              {renderWorkspaceFeedback()}
               <ServerSection
                 profiles={profiles}
                 busyProfileId={busyProfileId}
                 onSelect={setSelectedProfile}
                 onToggleConnection={toggleConnection}
                 onRetry={retryConnection}
-                onAdd={() => {
-                  setFormError(null);
-                  setActionError(null);
-                  setShowAddServer(true);
-                }}
-                onImport={() => {
-                  setFormError(null);
-                  setActionError(null);
-                  setShowImportToml(true);
-                }}
+                onAdd={openAddServer}
+                onImport={openImportToml}
               />
               {liveMode && deletedProfiles.length > 0 && (
                 <section className="page-panel deleted-profiles">
@@ -1182,10 +1249,18 @@ function App() {
           )}
 
           {activeNavigation === "logs" && (
-            <LogsPanel
-              logs={liveLogs}
+            <LogsPanel profiles={profiles} liveMode={liveMode} />
+          )}
+
+          {activeNavigation === "diagnostics" && (
+            <DiagnosticsPanel
               profiles={profiles}
+              runtimes={runtimeList}
               liveMode={liveMode}
+              onOpenProfile={(profile) => setSelectedProfile(profile)}
+              onError={(message) =>
+                message ? setActionError(message) : setActionError(null)
+              }
             />
           )}
 
@@ -1572,296 +1647,12 @@ function App() {
           }}
         />
       )}
-    </div>
-  );
-}
 
-function MetricsGrid({
-  metrics,
-}: {
-  metrics: {
-    connected: number;
-    tunnelCount: number;
-    onlineTunnels: number;
-    errors: number;
-    profileCount: number;
-    runtimeCount: number;
-  };
-}) {
-  return (
-    <section className="metric-grid" aria-label="连接概览">
-      <article className="metric-card">
-        <span className="metric-icon metric-green"><ServerCog size={18} /></span>
-        <div><strong>{metrics.connected}</strong><span>已连接服务器</span></div>
-        <small>共 {metrics.profileCount} 台</small>
-      </article>
-      <article className="metric-card">
-        <span className="metric-icon metric-blue"><Network size={18} /></span>
-        <div><strong>{metrics.onlineTunnels}</strong><span>在线隧道</span></div>
-        <small>共 {metrics.tunnelCount} 条</small>
-      </article>
-      <article className="metric-card metric-warning-card">
-        <span className="metric-icon metric-orange"><TriangleAlert size={18} /></span>
-        <div><strong>{metrics.errors}</strong><span>需要处理</span></div>
-        <small>认证或连接异常</small>
-      </article>
-      <article className="metric-card">
-        <span className="metric-icon metric-violet"><FileClock size={18} /></span>
-        <div><strong>{metrics.runtimeCount}</strong><span>已安装版本</span></div>
-        <small>可分别绑定</small>
-      </article>
-    </section>
-  );
-}
-
-function ServerSection({
-  profiles,
-  busyProfileId,
-  onSelect,
-  onToggleConnection,
-  onRetry,
-  onAdd,
-  onImport,
-}: {
-  profiles: ServerProfileSummary[];
-  busyProfileId: string | null;
-  onSelect: (profile: ServerProfileSummary) => void;
-  onToggleConnection: (profile: ServerProfileSummary) => void;
-  onRetry: (profile: ServerProfileSummary) => void;
-  onAdd: () => void;
-  onImport?: () => void;
-}) {
-  return (
-    <section className="server-section">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">SERVER PROFILES</span>
-          <h2>服务器连接</h2>
-          <p>每台服务器使用独立配置、进程和运行时。</p>
-        </div>
-        <div className="heading-actions">
-          {onImport && (
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={onImport}
-            >
-              导入 TOML
-            </button>
-          )}
-          <button className="filter-button" type="button" onClick={onAdd}>
-            <CirclePlus size={15} />
-            添加服务器
-          </button>
-        </div>
-      </div>
-
-      {profiles.length === 0 ? (
-        <EmptyState
-          title="还没有服务器"
-          description="添加第一台 frps，或从现有 frpc.toml 导入。"
-          actionLabel="添加服务器"
-          onAction={onAdd}
-        />
-      ) : (
-        <div className="server-grid">
-          {profiles.map((profile) => (
-            <ServerCard
-              key={profile.id}
-              profile={profile}
-              busy={busyProfileId === profile.id}
-              onSelect={onSelect}
-              onToggleConnection={onToggleConnection}
-              onRetry={onRetry}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function LogsPanel({
-  logs,
-  profiles,
-  liveMode,
-}: {
-  logs: LogLineEvent[];
-  profiles: ServerProfileSummary[];
-  liveMode: boolean;
-}) {
-  const [profileFilter, setProfileFilter] = useState("all");
-  const [levelFilter, setLevelFilter] = useState<"all" | "info" | "warn" | "error">(
-    "info",
-  );
-  const [search, setSearch] = useState("");
-  const [paused, setPaused] = useState(false);
-  const [frozenLogs, setFrozenLogs] = useState<LogLineEvent[]>([]);
-
-  useEffect(() => {
-    if (!paused) {
-      setFrozenLogs(logs);
-    }
-  }, [logs, paused]);
-
-  const sourceLogs = paused ? frozenLogs : logs;
-  const profileName = (profileId: string) =>
-    profiles.find((profile) => profile.id === profileId)?.name ?? profileId;
-
-  const levelRank = (level: string) => {
-    switch (level.toUpperCase()) {
-      case "ERROR":
-        return 3;
-      case "WARN":
-      case "WARNING":
-        return 2;
-      case "INFO":
-        return 1;
-      default:
-        return 0;
-    }
-  };
-
-  const minRank =
-    levelFilter === "error" ? 3 : levelFilter === "warn" ? 2 : levelFilter === "info" ? 1 : 0;
-
-  const filtered = sourceLogs.filter((entry) => {
-    if (profileFilter !== "all" && entry.profileId !== profileFilter) {
-      return false;
-    }
-    if (levelRank(entry.level) < minRank) {
-      return false;
-    }
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) {
-      return true;
-    }
-    return (
-      entry.message.toLowerCase().includes(keyword) ||
-      profileName(entry.profileId).toLowerCase().includes(keyword) ||
-      entry.level.toLowerCase().includes(keyword)
-    );
-  });
-
-  return (
-    <section className="page-panel">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">LIVE LOGS</span>
-          <h2>运行日志</h2>
-          <p>
-            {liveMode
-              ? "实时展示 frpc 输出，敏感字段已脱敏。"
-              : "浏览器预览无实时日志，请使用桌面应用。"}
-          </p>
-        </div>
-        <button
-          className="filter-button"
-          type="button"
-          onClick={() => setPaused((current) => !current)}
-        >
-          {paused ? "继续滚动" : "暂停"}
-        </button>
-      </div>
-
-      <div className="log-filters">
-        <label>
-          <span>服务器</span>
-          <select
-            value={profileFilter}
-            aria-label="按服务器筛选日志"
-            onChange={(event) => setProfileFilter(event.target.value)}
-          >
-            <option value="all">全部</option>
-            {profiles.map((profile) => (
-              <option key={profile.id} value={profile.id}>
-                {profile.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>等级</span>
-          <select
-            value={levelFilter}
-            aria-label="按等级筛选日志"
-            onChange={(event) =>
-              setLevelFilter(event.target.value as "all" | "info" | "warn" | "error")
-            }
-          >
-            <option value="all">全部</option>
-            <option value="info">INFO+</option>
-            <option value="warn">WARN+</option>
-            <option value="error">ERROR</option>
-          </select>
-        </label>
-        <label className="log-search">
-          <span>搜索</span>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="关键词、服务器名…"
-            aria-label="搜索日志"
-          />
-        </label>
-      </div>
-
-      <div className="log-console" aria-label="日志输出">
-        {filtered.length === 0 ? (
-          <div className="log-line">
-            <span className="log-message">
-              {sourceLogs.length === 0
-                ? "暂无日志。连接服务器后会在这里出现。"
-                : "没有符合当前筛选条件的日志。"}
-            </span>
-          </div>
-        ) : (
-          filtered.map((entry, index) => (
-            <div
-              className="log-line"
-              key={`${entry.profileId}-${entry.timestamp}-${index}`}
-            >
-              <span className="log-time">
-                {entry.timestamp.includes("T")
-                  ? new Date(entry.timestamp).toLocaleTimeString("zh-CN", {
-                      hour12: false,
-                    })
-                  : entry.timestamp}
-              </span>
-              <span
-                className={`log-level log-level-${entry.level.toLowerCase()}`}
-              >
-                {entry.level}
-              </span>
-              <span className="log-profile">{profileName(entry.profileId)}</span>
-              <span className="log-message">{entry.message}</span>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="empty-state">
-      <strong>{title}</strong>
-      <p>{description}</p>
-      <button className="primary-button" type="button" onClick={onAction}>
-        <Plus size={16} />
-        {actionLabel}
-      </button>
+      <CommandPalette
+        open={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        items={commandItems}
+      />
     </div>
   );
 }

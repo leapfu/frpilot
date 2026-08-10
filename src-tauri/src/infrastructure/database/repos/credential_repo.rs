@@ -37,6 +37,7 @@ pub fn get(conn: &Connection, id: &str) -> AppResult<Option<CredentialReference>
     .map_err(AppError::from)
 }
 
+#[allow(dead_code)]
 pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
     conn.execute(
         "DELETE FROM credential_references WHERE id = ?1",

@@ -71,10 +71,8 @@ pub fn prune_logs(
         for (index, (path, size, modified)) in files.into_iter().enumerate() {
             let too_old = DateTime::<Utc>::from(modified) < now - retention;
             let over_count = index >= keep;
-            if too_old || over_count {
-                if fs::remove_file(&path).is_ok() {
-                    removed_bytes = removed_bytes.saturating_add(size);
-                }
+            if (too_old || over_count) && fs::remove_file(&path).is_ok() {
+                removed_bytes = removed_bytes.saturating_add(size);
             }
         }
     }

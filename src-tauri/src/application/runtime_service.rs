@@ -39,10 +39,47 @@ pub fn list_runtime_summaries(db: &Database) -> AppResult<Vec<RuntimeSummaryView
     let mut summaries = Vec::with_capacity(runtimes.len());
     for runtime in runtimes {
         let count = runtime_repo::count_profiles(db.connection(), &runtime.id)?;
-        let size_bytes = directory_size(Path::new(&runtime.managed_path));
-        summaries.push(runtime_summary(&runtime, count, size_bytes));
+        summaries.push(runtime_summary(&runtime, count, runtime.size_bytes));
     }
     Ok(summaries)
+}
+
+pub fn backfill_runtime_sizes(db: &Database) -> AppResult<()> {
+    let runtimes = runtime_repo::list(db.connection())?;
+    for runtime in runtimes {
+        if runtime.size_bytes > 0 {
+            continue;
+        }
+        let size_bytes = directory_size(Path::new(&runtime.managed_path));
+        if size_bytes > 0 {
+            runtime_repo::update_size_bytes(db.connection(), &runtime.id, size_bytes)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<()> {
+    if !runtime_repo::list(db.connection())?.is_empty() {
+        return Ok(());
+    }
+
+    let discovered = discover_system_runtimes(db)?;
+    let Some(candidate) = discovered.into_iter().find(|item| !item.already_imported) else {
+        return Ok(());
+    };
+
+    match import_custom_runtime(db, app_data_dir, &candidate.path) {
+        Ok(runtime) => {
+            eprintln!(
+                "seeded initial frpc runtime {} ({}) from {}",
+                runtime.version, runtime.id, candidate.path
+            );
+        }
+        Err(error) => {
+            eprintln!("failed to seed initial frpc runtime from {}: {error}", candidate.path);
+        }
+    }
+    Ok(())
 }
 
 pub fn list_runtime_referrers(db: &Database, runtime_id: &str) -> AppResult<Vec<RuntimeReferrer>> {
@@ -105,7 +142,11 @@ pub fn cleanup_unused_runtimes(
         if count > 0 || processes.is_runtime_in_use(&runtime.id) {
             continue;
         }
-        let size = directory_size(Path::new(&runtime.managed_path));
+        let size = if runtime.size_bytes > 0 {
+            runtime.size_bytes
+        } else {
+            directory_size(Path::new(&runtime.managed_path))
+        };
         remove_managed_files(&runtime.managed_path)?;
         runtime_repo::delete(db.connection(), &runtime.id)?;
         deleted.push(format!("{} ({})", runtime.version, runtime.id));
@@ -203,6 +244,7 @@ pub fn import_custom_runtime(
 
     let bytes = fs::read(&target_path).map_err(io_error)?;
     let sha256 = hex::encode(Sha256::digest(&bytes));
+    let size_bytes = bytes.len() as u64;
     let now = now_rfc3339();
 
     let runtime = RuntimeRecord {
@@ -217,6 +259,7 @@ pub fn import_custom_runtime(
         verification_error: None,
         capabilities_key: "conservative".into(),
         raw_version_output: Some(probe.raw_version_output),
+        size_bytes,
         installed_at: now.clone(),
         last_checked_at: now,
     };
@@ -327,6 +370,7 @@ mod tests {
             verification_error: None,
             capabilities_key: "conservative".into(),
             raw_version_output: None,
+            size_bytes: b"fake-frpc-binary-content".len() as u64,
             installed_at: now_rfc3339(),
             last_checked_at: now_rfc3339(),
         };
@@ -401,6 +445,7 @@ mod tests {
                     verification_error: None,
                     capabilities_key: "conservative".into(),
                     raw_version_output: None,
+                    size_bytes: fs::metadata(&binary).map(|meta| meta.len()).unwrap_or(0),
                     installed_at: now_rfc3339(),
                     last_checked_at: now_rfc3339(),
                 },

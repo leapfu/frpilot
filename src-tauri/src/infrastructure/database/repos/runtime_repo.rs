@@ -9,11 +9,11 @@ pub fn insert(conn: &Connection, runtime: &RuntimeRecord) -> AppResult<()> {
         INSERT INTO runtimes (
             id, version, source, platform, architecture, managed_path, sha256,
             verification_state, verification_error, capabilities_key, raw_version_output,
-            installed_at, last_checked_at
+            size_bytes, installed_at, last_checked_at
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11,
-            ?12, ?13
+            ?12, ?13, ?14
         )
         ",
         params![
@@ -28,6 +28,7 @@ pub fn insert(conn: &Connection, runtime: &RuntimeRecord) -> AppResult<()> {
             runtime.verification_error,
             runtime.capabilities_key,
             runtime.raw_version_output,
+            runtime.size_bytes as i64,
             runtime.installed_at,
             runtime.last_checked_at,
         ],
@@ -41,7 +42,7 @@ pub fn get(conn: &Connection, id: &str) -> AppResult<Option<RuntimeRecord>> {
         SELECT
             id, version, source, platform, architecture, managed_path, sha256,
             verification_state, verification_error, capabilities_key, raw_version_output,
-            installed_at, last_checked_at
+            size_bytes, installed_at, last_checked_at
         FROM runtimes
         WHERE id = ?1
         ",
@@ -58,7 +59,7 @@ pub fn list(conn: &Connection) -> AppResult<Vec<RuntimeRecord>> {
         SELECT
             id, version, source, platform, architecture, managed_path, sha256,
             verification_state, verification_error, capabilities_key, raw_version_output,
-            installed_at, last_checked_at
+            size_bytes, installed_at, last_checked_at
         FROM runtimes
         ORDER BY installed_at ASC
         ",
@@ -97,6 +98,14 @@ pub fn list_profile_names(conn: &Connection, runtime_id: &str) -> AppResult<Vec<
     Ok(rows)
 }
 
+pub fn update_size_bytes(conn: &Connection, id: &str, size_bytes: u64) -> AppResult<()> {
+    conn.execute(
+        "UPDATE runtimes SET size_bytes = ?1 WHERE id = ?2",
+        params![size_bytes as i64, id],
+    )?;
+    Ok(())
+}
+
 pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
     let changed = conn.execute("DELETE FROM runtimes WHERE id = ?1", params![id])?;
     if changed == 0 {
@@ -112,7 +121,7 @@ pub fn find_recommended(conn: &Connection) -> AppResult<Option<RuntimeRecord>> {
             SELECT
                 id, version, source, platform, architecture, managed_path, sha256,
                 verification_state, verification_error, capabilities_key, raw_version_output,
-                installed_at, last_checked_at
+                size_bytes, installed_at, last_checked_at
             FROM runtimes
             WHERE source = 'bundled' AND verification_state = 'verified'
             ORDER BY installed_at DESC
@@ -131,7 +140,7 @@ pub fn find_recommended(conn: &Connection) -> AppResult<Option<RuntimeRecord>> {
         SELECT
             id, version, source, platform, architecture, managed_path, sha256,
             verification_state, verification_error, capabilities_key, raw_version_output,
-            installed_at, last_checked_at
+            size_bytes, installed_at, last_checked_at
         FROM runtimes
         WHERE verification_state = 'verified'
         ORDER BY installed_at DESC
@@ -171,7 +180,8 @@ fn map_runtime(row: &rusqlite::Row<'_>) -> rusqlite::Result<RuntimeRecord> {
         verification_error: row.get(8)?,
         capabilities_key: row.get(9)?,
         raw_version_output: row.get(10)?,
-        installed_at: row.get(11)?,
-        last_checked_at: row.get(12)?,
+        size_bytes: row.get::<_, i64>(11)? as u64,
+        installed_at: row.get(12)?,
+        last_checked_at: row.get(13)?,
     })
 }

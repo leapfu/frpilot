@@ -133,6 +133,14 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         apply_version(conn, 1, SCHEMA_V1)?;
     }
 
+    if current < 2 {
+        apply_version(
+            conn,
+            2,
+            "ALTER TABLE runtimes ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
+
     Ok(())
 }
 
@@ -163,7 +171,7 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
 
         let profile_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM profiles", [], |row| row.get(0))

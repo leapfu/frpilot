@@ -3,6 +3,7 @@ export type NavigationId =
   | "servers"
   | "tunnels"
   | "logs"
+  | "diagnostics"
   | "runtimes"
   | "settings";
 

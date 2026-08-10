@@ -209,6 +209,7 @@ pub fn download_official_runtime(
     }
 
     let binary_sha = sha256_file(&target_path)?;
+    let size_bytes = fs::metadata(&target_path).map(|meta| meta.len()).unwrap_or(0);
     let now = now_rfc3339();
     let runtime = RuntimeRecord {
         id: runtime_id,
@@ -222,6 +223,7 @@ pub fn download_official_runtime(
         verification_error: None,
         capabilities_key: "conservative".into(),
         raw_version_output: Some(probe.raw_version_output),
+        size_bytes,
         installed_at: now.clone(),
         last_checked_at: now,
     };

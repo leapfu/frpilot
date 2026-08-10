@@ -100,6 +100,7 @@ pub struct RuntimeRecord {
     pub verification_error: Option<String>,
     pub capabilities_key: String,
     pub raw_version_output: Option<String>,
+    pub size_bytes: u64,
     pub installed_at: String,
     pub last_checked_at: String,
 }

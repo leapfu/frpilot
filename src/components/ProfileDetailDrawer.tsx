@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, ShieldCheck, X } from "lucide-react";
+import { DiagnosticsCheckList } from "./DiagnosticsCheckList";
 import {
   getProfile,
   isTauri,
@@ -357,24 +358,7 @@ export function ProfileDetailDrawer({
             {!diagnostics && (
               <p className="form-hint">检查运行时、Token、DNS、frps 端口和本地服务。</p>
             )}
-            {diagnostics && (
-              <div className="diagnostics-list">
-                {diagnostics.checks.map((check) => (
-                  <div className="diagnostics-row" key={check.id}>
-                    <span className={`diag-status diag-${check.status}`}>
-                      {check.status.toUpperCase()}
-                    </span>
-                    <div>
-                      <strong>{check.title}</strong>
-                      <span>{check.detail}</span>
-                      {check.fixHint && (
-                        <em className="diag-hint">{check.fixHint}</em>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            {diagnostics && <DiagnosticsCheckList checks={diagnostics.checks} />}
           </div>
         )}
 

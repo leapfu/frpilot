@@ -50,9 +50,13 @@ pub struct DomainOptions {
     pub custom_domains: Vec<String>,
 }
 
+#[allow(dead_code)]
 pub type TcpOptions = PortOptions;
+#[allow(dead_code)]
 pub type UdpOptions = PortOptions;
+#[allow(dead_code)]
 pub type HttpOptions = DomainOptions;
+#[allow(dead_code)]
 pub type HttpsOptions = DomainOptions;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

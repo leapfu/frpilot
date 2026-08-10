@@ -7,6 +7,7 @@ use crate::application::config_service::{
 use crate::commands::{lock_db, AppState};
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::AppResult;
+use crate::frpc::config_validator;
 
 #[tauri::command]
 pub fn preview_profile_config(
@@ -41,17 +42,41 @@ pub fn import_profile_toml(
 }
 
 #[tauri::command]
-pub fn verify_and_save_profile_config(
+pub async fn verify_and_save_profile_config(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> AppResult<ConfigVerifyResult> {
+    let (app_data_dir, draft) = {
+        let db = lock_db(&state)?;
+        let draft = config_service::prepare_verify_config(
+            &db,
+            state.credentials.as_ref(),
+            &state.app_data_dir,
+            &profile_id,
+        )?;
+        (state.app_data_dir.clone(), draft)
+    };
+
+    let runtime_path = draft.runtime_path.clone();
+    let temp_path = draft.temp_path.clone();
+    let verify = tauri::async_runtime::spawn_blocking(move || {
+        config_validator::verify_config(&runtime_path, &temp_path)
+    })
+    .await
+    .map_err(|error| {
+        crate::error::AppError::Internal(format!("verify task failed: {error}"))
+    })?;
+
+    let verify = match verify {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = std::fs::remove_file(&draft.temp_path);
+            return Err(error);
+        }
+    };
+
     let db = lock_db(&state)?;
-    config_service::verify_and_save_config(
-        &db,
-        state.credentials.as_ref(),
-        &state.app_data_dir,
-        &profile_id,
-    )
+    config_service::finish_verify_config(&db, &app_data_dir, draft, verify)
 }
 
 #[tauri::command]

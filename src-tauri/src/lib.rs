@@ -84,6 +84,8 @@ pub fn run() {
             let database = Database::open(&app_data_dir.join("frpc-desktop.db")).map_err(
                 |error| Box::<dyn std::error::Error>::from(error.to_string()),
             )?;
+            let _ = application::runtime_service::backfill_runtime_sizes(&database);
+            let _ = application::runtime_service::ensure_initial_runtime(&database, &app_data_dir);
             let settings = settings_store::load(&app_data_dir).map_err(|error| {
                 Box::<dyn std::error::Error>::from(error.to_string())
             })?;

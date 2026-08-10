@@ -15,6 +15,7 @@ import {
   stopAllProfiles,
   stopProfile,
 } from "./tauri";
+import { logStore } from "./logStore";
 import type {
   BatchConnectionResult,
   ConnectionSnapshot,
@@ -177,7 +178,6 @@ export function useConnectionControls(
 export function useLiveConnectionEvents(
   setProfiles: Dispatch<SetStateAction<ServerProfileSummary[]>>,
   setSelectedProfile: Dispatch<SetStateAction<ServerProfileSummary | null>>,
-  setLiveLogs: Dispatch<SetStateAction<LogLineEvent[]>>,
 ) {
   useEffect(() => {
     if (!isTauri()) {
@@ -206,7 +206,7 @@ export function useLiveConnectionEvents(
         "connection://log",
         (event) => {
           if (disposed) return;
-          setLiveLogs((current) => [...current.slice(-300), event.payload]);
+          logStore.append(event.payload);
         },
       );
       unlisteners.push(unlistenState, unlistenLog);
@@ -217,12 +217,14 @@ export function useLiveConnectionEvents(
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [setLiveLogs, setProfiles, setSelectedProfile]);
+  }, [setProfiles, setSelectedProfile]);
 }
 
 export async function loadRecentLogs(): Promise<LogLineEvent[]> {
   if (!isTauri()) {
     return [];
   }
-  return recentLogs({ limit: 200 });
+  const logs = await recentLogs({ limit: 200 });
+  logStore.setLogs(logs);
+  return logs;
 }

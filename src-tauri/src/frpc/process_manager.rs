@@ -124,6 +124,7 @@ impl ProcessRegistry {
         lines.into_iter().skip(skip).collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         self: &Arc<Self>,
         app: &AppHandle,
@@ -652,7 +653,7 @@ impl ProcessRegistry {
             let mut guard = self.logs.lock().unwrap_or_else(|error| error.into_inner());
             let buffer = guard
                 .entry(event.profile_id.clone())
-                .or_insert_with(VecDeque::new);
+                .or_default();
             buffer.push_back(event.clone());
             while buffer.len() > MAX_LOG_LINES {
                 buffer.pop_front();
@@ -812,9 +813,9 @@ fn redact_key_value(input: &str, key: &str) -> Option<String> {
     let (prefix, _) = input.split_at(value_start);
     let trimmed_prefix = prefix.trim_end();
 
-    if rest.starts_with('"') {
-        if let Some(end) = rest[1..].find('"') {
-            return Some(format!("{trimmed_prefix}=\"***\"{}", &rest[(end + 2)..]));
+    if let Some(rest) = rest.strip_prefix('"') {
+        if let Some(end) = rest.find('"') {
+            return Some(format!("{trimmed_prefix}=\"***\"{}", &rest[(end + 1)..]));
         }
     }
 

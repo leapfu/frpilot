@@ -223,6 +223,7 @@ pub fn switch_profile_runtime(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rollback_after_failed_start(
     app: &AppHandle,
     db: &Database,
