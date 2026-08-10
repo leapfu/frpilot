@@ -1,0 +1,228 @@
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  isTauri,
+  recentLogs,
+  restartProfile,
+  startAllProfiles,
+  startProfile,
+  stopAllProfiles,
+  stopProfile,
+} from "./tauri";
+import type {
+  BatchConnectionResult,
+  ConnectionSnapshot,
+  LogLineEvent,
+  ServerProfileSummary,
+} from "../types/domain";
+
+export function applyConnectionSnapshot(
+  profiles: ServerProfileSummary[],
+  snapshot: ConnectionSnapshot,
+): ServerProfileSummary[] {
+  return profiles.map((profile) => {
+    if (profile.id !== snapshot.profileId) {
+      return profile;
+    }
+    return {
+      ...profile,
+      state: snapshot.state,
+      lastError: snapshot.lastError ?? undefined,
+      uptime: snapshot.startedAt ?? undefined,
+      runtimeVersion: snapshot.runtimeVersion ?? profile.runtimeVersion,
+    };
+  });
+}
+
+function applyBatchResult(
+  profiles: ServerProfileSummary[],
+  result: BatchConnectionResult,
+): ServerProfileSummary[] {
+  return result.succeeded.reduce(
+    (current, snapshot) => applyConnectionSnapshot(current, snapshot),
+    profiles,
+  );
+}
+
+function summarizeBatchFailure(result: BatchConnectionResult): string | null {
+  if (result.failed.length === 0) {
+    return null;
+  }
+  if (result.failed.length === 1) {
+    const item = result.failed[0];
+    return `${item.profileName}: ${item.error}`;
+  }
+  return `${result.failed.length} 台服务器操作失败（例如 ${result.failed[0].profileName}）`;
+}
+
+export function useConnectionControls(
+  setProfiles: Dispatch<SetStateAction<ServerProfileSummary[]>>,
+  refreshWorkspace: () => Promise<void>,
+) {
+  const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const toggleConnection = useCallback(
+    async (profile: ServerProfileSummary) => {
+      if (!isTauri()) {
+        setActionError("请在桌面应用中控制连接");
+        return;
+      }
+      setBusyProfileId(profile.id);
+      setActionError(null);
+      try {
+        const snapshot =
+          profile.state === "running" ||
+          profile.state === "starting" ||
+          profile.state === "reconnecting"
+            ? await stopProfile(profile.id)
+            : await startProfile(profile.id);
+        setProfiles((current) => applyConnectionSnapshot(current, snapshot));
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : String(error));
+        await refreshWorkspace().catch(() => undefined);
+      } finally {
+        setBusyProfileId(null);
+      }
+    },
+    [refreshWorkspace, setProfiles],
+  );
+
+  const retryConnection = useCallback(
+    async (profile: ServerProfileSummary) => {
+      if (!isTauri()) {
+        setActionError("请在桌面应用中控制连接");
+        return;
+      }
+      setBusyProfileId(profile.id);
+      setActionError(null);
+      try {
+        const snapshot = await restartProfile(profile.id);
+        setProfiles((current) => applyConnectionSnapshot(current, snapshot));
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : String(error));
+        await refreshWorkspace().catch(() => undefined);
+      } finally {
+        setBusyProfileId(null);
+      }
+    },
+    [refreshWorkspace, setProfiles],
+  );
+
+  const startAll = useCallback(async () => {
+    if (!isTauri()) {
+      setActionError("请在桌面应用中控制连接");
+      return;
+    }
+    setBulkBusy(true);
+    setActionError(null);
+    try {
+      const result = await startAllProfiles();
+      setProfiles((current) => applyBatchResult(current, result));
+      const failure = summarizeBatchFailure(result);
+      if (failure) {
+        setActionError(failure);
+      }
+      await refreshWorkspace().catch(() => undefined);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+      await refreshWorkspace().catch(() => undefined);
+    } finally {
+      setBulkBusy(false);
+    }
+  }, [refreshWorkspace, setProfiles]);
+
+  const stopAll = useCallback(async () => {
+    if (!isTauri()) {
+      setActionError("请在桌面应用中控制连接");
+      return;
+    }
+    setBulkBusy(true);
+    setActionError(null);
+    try {
+      const result = await stopAllProfiles();
+      setProfiles((current) => applyBatchResult(current, result));
+      const failure = summarizeBatchFailure(result);
+      if (failure) {
+        setActionError(failure);
+      }
+      await refreshWorkspace().catch(() => undefined);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+      await refreshWorkspace().catch(() => undefined);
+    } finally {
+      setBulkBusy(false);
+    }
+  }, [refreshWorkspace, setProfiles]);
+
+  return {
+    busyProfileId,
+    bulkBusy,
+    actionError,
+    setActionError,
+    toggleConnection,
+    retryConnection,
+    startAll,
+    stopAll,
+  };
+}
+
+export function useLiveConnectionEvents(
+  setProfiles: Dispatch<SetStateAction<ServerProfileSummary[]>>,
+  setSelectedProfile: Dispatch<SetStateAction<ServerProfileSummary | null>>,
+  setLiveLogs: Dispatch<SetStateAction<LogLineEvent[]>>,
+) {
+  useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+
+    async function subscribe() {
+      const unlistenState = await listen<{ snapshot: ConnectionSnapshot }>(
+        "connection://state-changed",
+        (event) => {
+          if (disposed) return;
+          setProfiles((current) =>
+            applyConnectionSnapshot(current, event.payload.snapshot),
+          );
+          setSelectedProfile((current) =>
+            current
+              ? applyConnectionSnapshot([current], event.payload.snapshot)[0]
+              : current,
+          );
+        },
+      );
+      const unlistenLog = await listen<LogLineEvent>(
+        "connection://log",
+        (event) => {
+          if (disposed) return;
+          setLiveLogs((current) => [...current.slice(-300), event.payload]);
+        },
+      );
+      unlisteners.push(unlistenState, unlistenLog);
+    }
+
+    subscribe().catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisteners.forEach((unlisten) => unlisten());
+    };
+  }, [setLiveLogs, setProfiles, setSelectedProfile]);
+}
+
+export async function loadRecentLogs(): Promise<LogLineEvent[]> {
+  if (!isTauri()) {
+    return [];
+  }
+  return recentLogs({ limit: 200 });
+}

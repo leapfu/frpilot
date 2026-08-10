@@ -1,0 +1,23 @@
+# frontend
+node_modules/
+dist/
+.vite/
+
+# Tauri / Rust
+target/
+src-tauri/target/
+
+# local tools and secrets
+.env
+.env.*
+!.env.example
+*.log
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# local application test data
+.local-data/

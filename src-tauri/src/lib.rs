@@ -1,0 +1,115 @@
+mod application;
+mod commands;
+mod domain;
+mod error;
+mod frpc;
+mod infrastructure;
+
+use std::sync::{Arc, Mutex};
+
+use commands::AppState;
+use domain::runtime::{RuntimeProbeRequest, RuntimeProbeResult};
+use error::{AppError, AppResult};
+use frpc::process_manager::ProcessRegistry;
+use infrastructure::credentials::SystemCredentialStore;
+use infrastructure::database::Database;
+use serde::Serialize;
+use tauri::Manager;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    app_name: &'static str,
+    app_version: &'static str,
+    platform: &'static str,
+    architecture: &'static str,
+    tauri_available: bool,
+}
+
+#[tauri::command]
+fn get_app_info() -> AppInfo {
+    AppInfo {
+        app_name: "FRPC Desktop",
+        app_version: env!("CARGO_PKG_VERSION"),
+        platform: std::env::consts::OS,
+        architecture: std::env::consts::ARCH,
+        tauri_available: true,
+    }
+}
+
+#[tauri::command]
+fn probe_frpc_runtime(request: RuntimeProbeRequest) -> RuntimeProbeResult {
+    frpc::runtime_probe::probe(request)
+}
+
+fn open_app_data(app: &tauri::App) -> AppResult<std::path::PathBuf> {
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| AppError::Internal(format!("failed to resolve app data dir: {error}")))?;
+    std::fs::create_dir_all(&app_data_dir)
+        .map_err(|error| AppError::Internal(format!("failed to create app data dir: {error}")))?;
+    Ok(app_data_dir)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let app_data_dir = open_app_data(app).map_err(|error| {
+                Box::<dyn std::error::Error>::from(error.to_string())
+            })?;
+            let database = Database::open(&app_data_dir.join("frpc-desktop.db")).map_err(
+                |error| Box::<dyn std::error::Error>::from(error.to_string()),
+            )?;
+            let processes = Arc::new(ProcessRegistry::new());
+            app.manage(AppState {
+                db: Mutex::new(database),
+                credentials: Arc::new(SystemCredentialStore::new()),
+                app_data_dir,
+                processes: Arc::clone(&processes),
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if let Some(state) = window.try_state::<AppState>() {
+                    state.processes.stop_all(window.app_handle());
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_app_info,
+            probe_frpc_runtime,
+            commands::profile::list_profiles,
+            commands::profile::get_profile,
+            commands::profile::create_profile,
+            commands::profile::update_profile,
+            commands::profile::set_profile_token,
+            commands::profile::delete_profile,
+            commands::proxy::list_proxies,
+            commands::proxy::get_proxy,
+            commands::proxy::create_tcp_proxy,
+            commands::proxy::update_tcp_proxy,
+            commands::proxy::delete_proxy,
+            commands::runtime::list_runtimes,
+            commands::runtime::import_custom_runtime,
+            commands::runtime::list_official_releases,
+            commands::runtime::download_official_runtime,
+            commands::config::preview_profile_config,
+            commands::config::verify_and_save_profile_config,
+            commands::workspace::list_profile_summaries,
+            commands::workspace::list_runtime_summaries,
+            commands::connection::start_profile,
+            commands::connection::stop_profile,
+            commands::connection::restart_profile,
+            commands::connection::start_all_profiles,
+            commands::connection::stop_all_profiles,
+            commands::connection::get_connection,
+            commands::connection::list_connections,
+            commands::connection::recent_logs,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FRPC Desktop");
+}

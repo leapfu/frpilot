@@ -1,0 +1,1093 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  Boxes,
+  ChevronDown,
+  CirclePlus,
+  CircleStop,
+  FileClock,
+  Gauge,
+  HardDriveDownload,
+  LayoutDashboard,
+  Menu,
+  Network,
+  Play,
+  Plus,
+  RefreshCcw,
+  Search,
+  ServerCog,
+  Settings,
+  TerminalSquare,
+  TriangleAlert,
+} from "lucide-react";
+import "./App.css";
+import { AddServerModal } from "./components/AddServerModal";
+import {
+  EditServerModal,
+  type EditServerInput,
+} from "./components/EditServerModal";
+import { ImportRuntimeModal } from "./components/ImportRuntimeModal";
+import { OfficialReleasesModal } from "./components/OfficialReleasesModal";
+import { ProfileDetailDrawer } from "./components/ProfileDetailDrawer";
+import { RuntimePanel } from "./components/RuntimePanel";
+import { ServerCard } from "./components/ServerCard";
+import {
+  TunnelModal,
+  type TunnelFormInput,
+} from "./components/TunnelModal";
+import {
+  runtimes as mockRuntimes,
+  serverProfiles as mockProfiles,
+} from "./data/mockData";
+import {
+  loadRecentLogs,
+  useConnectionControls,
+  useLiveConnectionEvents,
+} from "./lib/connections";
+import {
+  createProfile,
+  createTcpProxy,
+  deleteProfile,
+  deleteProxy,
+  getAppInfo,
+  getProfile,
+  getProxy,
+  importCustomRuntime,
+  isTauri,
+  listProfileSummaries,
+  listRuntimeSummaries,
+  setProfileToken,
+  stopProfile,
+  updateProfile,
+  updateTcpProxy,
+} from "./lib/tauri";
+import type {
+  AppInfo,
+  LogLineEvent,
+  NavigationId,
+  ProxyRecord,
+  RuntimePolicy,
+  RuntimeSummary,
+  ServerProfile,
+  ServerProfileSummary,
+  TunnelSummary,
+} from "./types/domain";
+
+const navigationBase: Array<{
+  id: NavigationId;
+  label: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: "overview", label: "概览", icon: LayoutDashboard },
+  { id: "servers", label: "服务器", icon: ServerCog },
+  { id: "tunnels", label: "隧道", icon: Network },
+  { id: "logs", label: "日志", icon: TerminalSquare },
+  { id: "runtimes", label: "运行时", icon: Boxes },
+  { id: "settings", label: "设置", icon: Settings },
+];
+
+type TunnelRow = TunnelSummary & {
+  profileId: string;
+  profileName: string;
+};
+
+function normalizeRuntime(runtime: RuntimeSummary): RuntimeSummary {
+  const source =
+    runtime.source === "bundled" ||
+    runtime.source === "official" ||
+    runtime.source === "custom"
+      ? runtime.source
+      : "custom";
+  return { ...runtime, source };
+}
+
+function App() {
+  const [activeNavigation, setActiveNavigation] = useState<NavigationId>("overview");
+  const [selectedProfile, setSelectedProfile] = useState<ServerProfileSummary | null>(null);
+  const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [profiles, setProfiles] = useState<ServerProfileSummary[]>(mockProfiles);
+  const [runtimeList, setRuntimeList] = useState<RuntimeSummary[]>(mockRuntimes);
+  const [liveMode, setLiveMode] = useState(false);
+  const [showAddServer, setShowAddServer] = useState(false);
+  const [showImportRuntime, setShowImportRuntime] = useState(false);
+  const [showOfficialReleases, setShowOfficialReleases] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<ServerProfile | null>(
+    null,
+  );
+  const [tunnelEditor, setTunnelEditor] = useState<{
+    mode: "create" | "edit";
+    profileId: string;
+    profileName: string;
+    proxy?: ProxyRecord;
+  } | null>(null);
+  const [formBusy, setFormBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [liveLogs, setLiveLogs] = useState<LogLineEvent[]>([]);
+  const [appInfo, setAppInfo] = useState<AppInfo>({
+    appName: "FRPC Desktop",
+    appVersion: "0.1.0",
+    platform: "正在检测",
+    architecture: "—",
+    tauriAvailable: false,
+  });
+
+  const refreshWorkspace = useCallback(async () => {
+    if (!isTauri()) {
+      setProfiles(mockProfiles);
+      setRuntimeList(mockRuntimes);
+      setLiveMode(false);
+      return;
+    }
+
+    const [profileSummaries, runtimeSummaries, logs] = await Promise.all([
+      listProfileSummaries(),
+      listRuntimeSummaries(),
+      loadRecentLogs(),
+    ]);
+    setProfiles(profileSummaries);
+    setRuntimeList(runtimeSummaries.map(normalizeRuntime));
+    setLiveLogs(logs);
+    setLiveMode(true);
+  }, []);
+
+  const {
+    busyProfileId,
+    bulkBusy,
+    actionError,
+    setActionError,
+    toggleConnection,
+    retryConnection,
+    startAll,
+    stopAll,
+  } = useConnectionControls(setProfiles, refreshWorkspace);
+
+  useLiveConnectionEvents(setProfiles, setSelectedProfile, setLiveLogs);
+
+  useEffect(() => {
+    getAppInfo().then(setAppInfo).catch(() => undefined);
+    refreshWorkspace().catch(() => undefined);
+  }, [refreshWorkspace]);
+
+  const metrics = useMemo(() => {
+    const tunnelCount = profiles.reduce(
+      (total, profile) => total + profile.tunnels.length,
+      0,
+    );
+    const onlineTunnels = profiles.reduce(
+      (total, profile) =>
+        total + profile.tunnels.filter((tunnel) => tunnel.state === "online").length,
+      0,
+    );
+
+    return {
+      connected: profiles.filter((profile) => profile.state === "running").length,
+      tunnelCount,
+      onlineTunnels,
+      errors: profiles.filter((profile) => profile.state === "failed").length,
+      profileCount: profiles.length,
+      runtimeCount: runtimeList.length,
+    };
+  }, [profiles, runtimeList.length]);
+
+  const tunnels = useMemo<TunnelRow[]>(
+    () =>
+      profiles.flatMap((profile) =>
+        profile.tunnels.map((tunnel) => ({
+          ...tunnel,
+          profileId: profile.id,
+          profileName: profile.name,
+        })),
+      ),
+    [profiles],
+  );
+
+  const navigation = navigationBase.map((item) => {
+    if (item.id === "servers") {
+      return { ...item, badge: metrics.profileCount };
+    }
+    if (item.id === "tunnels") {
+      return { ...item, badge: metrics.tunnelCount };
+    }
+    if (item.id === "runtimes") {
+      return { ...item, badge: metrics.runtimeCount };
+    }
+    return item;
+  });
+
+  const pageTitle = navigation.find((item) => item.id === activeNavigation)?.label ?? "概览";
+
+  async function handleCreateServer(input: {
+    name: string;
+    serverAddr: string;
+    serverPort: number;
+    token: string;
+    runtimePolicy: RuntimePolicy;
+    runtimeId: string | null;
+  }) {
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中添加服务器（浏览器预览仅展示样例数据）");
+      }
+      const profile = await createProfile({
+        name: input.name,
+        serverAddr: input.serverAddr,
+        serverPort: input.serverPort,
+        token: input.token,
+        runtimePolicy: input.runtimePolicy,
+        runtimeId: input.runtimeId,
+      });
+      await createTcpProxy({
+        profileId: profile.id,
+        name: "ssh",
+        localIp: "127.0.0.1",
+        localPort: 22,
+        remotePort: 6000,
+        enabled: true,
+      });
+      await refreshWorkspace();
+      setShowAddServer(false);
+      setActiveNavigation("servers");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function openEditServer(summary: ServerProfileSummary) {
+    setFormError(null);
+    if (!isTauri()) {
+      setActionError("请在桌面应用中编辑服务器");
+      return;
+    }
+    try {
+      const profile = await getProfile(summary.id);
+      setSelectedProfile(null);
+      setEditingProfile(profile);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleUpdateServer(input: EditServerInput) {
+    if (!editingProfile) {
+      return;
+    }
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      await updateProfile(editingProfile.id, {
+        name: input.name,
+        serverAddr: input.serverAddr,
+        serverPort: input.serverPort,
+        runtimePolicy: input.runtimePolicy,
+        runtimeId: input.runtimeId,
+        reconnectEnabled: input.reconnectEnabled,
+        note: input.note,
+      });
+      if (input.token) {
+        await setProfileToken(editingProfile.id, input.token);
+      }
+      await refreshWorkspace();
+      setEditingProfile(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleDeleteServer() {
+    if (!editingProfile) {
+      return;
+    }
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (
+        editingProfile &&
+        profiles.find((item) => item.id === editingProfile.id)?.state ===
+          "running"
+      ) {
+        await stopProfileSafe(editingProfile.id);
+      }
+      await deleteProfile(editingProfile.id);
+      await refreshWorkspace();
+      setEditingProfile(null);
+      setSelectedProfile(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function stopProfileSafe(profileId: string) {
+    try {
+      await stopProfile(profileId);
+    } catch {
+      // ignore stop errors when deleting
+    }
+  }
+
+  function openCreateTunnel(summary: ServerProfileSummary) {
+    setFormError(null);
+    setTunnelEditor({
+      mode: "create",
+      profileId: summary.id,
+      profileName: summary.name,
+    });
+  }
+
+  function openEditTunnel(summary: ServerProfileSummary, proxy: ProxyRecord) {
+    setFormError(null);
+    setSelectedProfile(null);
+    setTunnelEditor({
+      mode: "edit",
+      profileId: summary.id,
+      profileName: summary.name,
+      proxy,
+    });
+  }
+
+  async function handleSaveTunnel(
+    input: TunnelFormInput & { profileId?: string },
+  ) {
+    if (!tunnelEditor) {
+      return;
+    }
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中管理隧道");
+      }
+      if (tunnelEditor.mode === "create") {
+        await createTcpProxy({
+          profileId: input.profileId ?? tunnelEditor.profileId,
+          name: input.name,
+          localIp: input.localIp,
+          localPort: input.localPort,
+          remotePort: input.remotePort,
+          enabled: input.enabled,
+        });
+      } else if (tunnelEditor.proxy) {
+        await updateTcpProxy(tunnelEditor.proxy.id, {
+          name: input.name,
+          localIp: input.localIp,
+          localPort: input.localPort,
+          remotePort: input.remotePort,
+          enabled: input.enabled,
+        });
+      }
+      await refreshWorkspace();
+      setTunnelEditor(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleDeleteTunnel() {
+    if (!tunnelEditor?.proxy) {
+      return;
+    }
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      await deleteProxy(tunnelEditor.proxy.id);
+      await refreshWorkspace();
+      setTunnelEditor(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleImportRuntime(path: string) {
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中导入运行时");
+      }
+      await importCustomRuntime(path);
+      await refreshWorkspace();
+      setShowImportRuntime(false);
+      setActiveNavigation("runtimes");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${isSidebarOpen ? "sidebar-open" : ""}`}>
+        <div className="brand-lockup">
+          <div className="brand-mark" aria-hidden="true">
+            <span className="brand-node brand-node-a" />
+            <span className="brand-node brand-node-b" />
+            <span className="brand-node brand-node-c" />
+          </div>
+          <div>
+            <strong>FRPC</strong>
+            <span>DESKTOP</span>
+          </div>
+        </div>
+
+        <nav className="main-nav" aria-label="主导航">
+          <span className="nav-section-label">工作区</span>
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === activeNavigation;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                className={`nav-item ${active ? "nav-item-active" : ""}`}
+                onClick={() => {
+                  setActiveNavigation(item.id);
+                  setSidebarOpen(false);
+                }}
+              >
+                <Icon size={18} strokeWidth={1.75} />
+                <span>{item.label}</span>
+                {"badge" in item && item.badge !== undefined && <small>{item.badge}</small>}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-spacer" />
+
+        <div className="runtime-health-card">
+          <span className="runtime-health-icon">
+            <Activity size={16} />
+          </span>
+          <div>
+            <strong>{liveMode ? "已连接本地数据" : "浏览器预览"}</strong>
+            <span>
+              {liveMode
+                ? `${metrics.runtimeCount} 个运行时 · ${metrics.profileCount} 台服务器`
+                : "样例数据"}
+            </span>
+          </div>
+          <span className="healthy-dot" />
+        </div>
+
+        <div className="app-version">
+          <span>{appInfo.appName} v{appInfo.appVersion}</span>
+          <small>{appInfo.platform} · {appInfo.architecture}</small>
+        </div>
+      </aside>
+
+      {isSidebarOpen && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="关闭导航"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <main className="workspace">
+        <header className="topbar">
+          <div className="topbar-title">
+            <button
+              type="button"
+              className="mobile-menu-button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="打开导航"
+            >
+              <Menu size={19} />
+            </button>
+            <div>
+              <span className="topbar-path">工作区 / {pageTitle}</span>
+              <h1>{pageTitle}</h1>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <label className="search-box">
+              <Search size={16} />
+              <input aria-label="搜索服务器或隧道" placeholder="搜索服务器或隧道" />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button
+              className="secondary-button hide-small"
+              type="button"
+              onClick={() => refreshWorkspace().catch(() => undefined)}
+            >
+              <RefreshCcw size={16} />
+              刷新
+            </button>
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => {
+                setFormError(null);
+                setShowAddServer(true);
+              }}
+            >
+              <Plus size={17} />
+              添加服务器
+            </button>
+          </div>
+        </header>
+
+        <div className="workspace-scroll" key={activeNavigation}>
+          {activeNavigation === "overview" && (
+            <>
+              <section className="network-hero">
+                <div className="network-copy">
+                  <span className="eyebrow">CONNECTION CONTROL</span>
+                  <h2>内网服务，一眼掌控。</h2>
+                  <p>
+                    每台服务器独立运行、独立选版本。配置在启动前验证，连接异常直接告诉你怎么修。
+                  </p>
+                  <div className="hero-actions">
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={bulkBusy || profiles.length === 0}
+                      onClick={() => void startAll()}
+                    >
+                      <Play size={16} fill="currentColor" />
+                      {bulkBusy ? "处理中…" : "启动全部"}
+                    </button>
+                    <button
+                      className="ghost-button"
+                      type="button"
+                      disabled={bulkBusy || profiles.length === 0}
+                      onClick={() => void stopAll()}
+                    >
+                      <CircleStop size={16} />
+                      停止全部
+                    </button>
+                    <button
+                      className="ghost-button"
+                      type="button"
+                      onClick={() => {
+                        setFormError(null);
+                        setShowAddServer(true);
+                      }}
+                    >
+                      <CirclePlus size={16} />
+                      添加服务器
+                    </button>
+                  </div>
+                </div>
+
+                <div className="connection-map" aria-label="连接状态示意图">
+                  <span className="map-grid" />
+                  <span className="map-line map-line-a" />
+                  <span className="map-line map-line-b" />
+                  <span className="map-line map-line-c" />
+                  <span className="map-node map-node-local">
+                    <HardDriveDownload size={17} />
+                    <small>LOCAL</small>
+                  </span>
+                  <span className="map-node map-node-relay">
+                    <Gauge size={18} />
+                    <small>FRPC</small>
+                  </span>
+                  <span className="map-node map-node-server">
+                    <ServerCog size={17} />
+                    <small>FRPS</small>
+                  </span>
+                  <span className="map-pulse map-pulse-a" />
+                  <span className="map-pulse map-pulse-b" />
+                  <span className="map-caption">{metrics.profileCount} PROFILE ROUTES</span>
+                </div>
+              </section>
+
+              <MetricsGrid metrics={metrics} />
+              {(actionError || formError) && (
+                <p className="form-error" role="alert">
+                  {actionError || formError}
+                </p>
+              )}
+              <ServerSection
+                profiles={profiles}
+                busyProfileId={busyProfileId}
+                onSelect={setSelectedProfile}
+                onToggleConnection={toggleConnection}
+                onRetry={retryConnection}
+                onAdd={() => {
+                  setFormError(null);
+                  setActionError(null);
+                  setShowAddServer(true);
+                }}
+              />
+            </>
+          )}
+
+          {activeNavigation === "servers" && (
+            <>
+              <MetricsGrid metrics={metrics} />
+              {(actionError || formError) && (
+                <p className="form-error" role="alert">
+                  {actionError || formError}
+                </p>
+              )}
+              <ServerSection
+                profiles={profiles}
+                busyProfileId={busyProfileId}
+                onSelect={setSelectedProfile}
+                onToggleConnection={toggleConnection}
+                onRetry={retryConnection}
+                onAdd={() => {
+                  setFormError(null);
+                  setActionError(null);
+                  setShowAddServer(true);
+                }}
+              />
+            </>
+          )}
+
+          {activeNavigation === "tunnels" && (
+            <section className="page-panel">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">TUNNELS</span>
+                  <h2>全部隧道</h2>
+                  <p>跨服务器查看本地端口到公网入口的映射关系。</p>
+                </div>
+                <button
+                  className="filter-button"
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    if (profiles.length === 0) {
+                      setShowAddServer(true);
+                      return;
+                    }
+                    openCreateTunnel(profiles[0]);
+                  }}
+                >
+                  <Plus size={15} />
+                  添加 TCP
+                </button>
+              </div>
+
+              {tunnels.length === 0 ? (
+                <EmptyState
+                  title="还没有隧道"
+                  description="先添加服务器，或在服务器详情中创建 TCP 隧道。"
+                  actionLabel="添加服务器"
+                  onAction={() => {
+                    setFormError(null);
+                    setShowAddServer(true);
+                  }}
+                />
+              ) : (
+                <div className="data-table" role="table" aria-label="隧道列表">
+                  <div className="data-row data-header" role="row">
+                    <span>名称</span>
+                    <span>服务器</span>
+                    <span>类型</span>
+                    <span>本地</span>
+                    <span>公网</span>
+                    <span>状态</span>
+                  </div>
+                  {tunnels.map((tunnel) => (
+                    <button
+                      className="data-row data-row-button"
+                      type="button"
+                      role="row"
+                      key={tunnel.id}
+                      onClick={() => {
+                        void (async () => {
+                          if (!isTauri()) {
+                            setActionError("请在桌面应用中编辑隧道");
+                            return;
+                          }
+                          try {
+                            const proxy = await getProxy(tunnel.id);
+                            const profile = profiles.find(
+                              (item) => item.id === tunnel.profileId,
+                            );
+                            if (!profile) {
+                              return;
+                            }
+                            openEditTunnel(profile, proxy);
+                          } catch (error) {
+                            setActionError(
+                              error instanceof Error
+                                ? error.message
+                                : String(error),
+                            );
+                          }
+                        })();
+                      }}
+                    >
+                      <strong>{tunnel.name}</strong>
+                      <span>{tunnel.profileName}</span>
+                      <span className="protocol-chip">{tunnel.type}</span>
+                      <span className="mono-cell">{tunnel.localAddress}</span>
+                      <span className="mono-cell">{tunnel.publicAddress}</span>
+                      <span className={`state-chip state-${tunnel.state}`}>
+                        <span className={`tunnel-state tunnel-${tunnel.state}`} />
+                        {tunnel.state === "online"
+                          ? "在线"
+                          : tunnel.state === "error"
+                            ? "异常"
+                            : "离线"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeNavigation === "logs" && (
+            <LogsPanel
+              logs={liveLogs}
+              profiles={profiles}
+              liveMode={liveMode}
+            />
+          )}
+
+          {activeNavigation === "runtimes" && (
+            <RuntimePanel
+              runtimes={runtimeList}
+              onImport={() => {
+                setFormError(null);
+                setShowImportRuntime(true);
+              }}
+              onBrowseOfficial={() => {
+                setFormError(null);
+                setShowOfficialReleases(true);
+              }}
+            />
+          )}
+
+          {activeNavigation === "settings" && (
+            <section className="page-panel settings-panel">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">PREFERENCES</span>
+                  <h2>应用设置</h2>
+                  <p>托盘、开机启动和通知会在后续版本接入系统能力。</p>
+                </div>
+              </div>
+
+              <div className="settings-grid">
+                <label className="settings-row">
+                  <div>
+                    <strong>关闭窗口时</strong>
+                    <span>保持后台运行或直接退出</span>
+                  </div>
+                  <select defaultValue="ask" aria-label="关闭窗口行为">
+                    <option value="ask">每次询问</option>
+                    <option value="tray">最小化到托盘</option>
+                    <option value="quit">退出应用</option>
+                  </select>
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>开机启动</strong>
+                    <span>登录系统后自动打开客户端</span>
+                  </div>
+                  <input type="checkbox" />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>连接成功通知</strong>
+                    <span>服务器连上时发送系统通知</span>
+                  </div>
+                  <input type="checkbox" defaultChecked />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>界面语言</strong>
+                    <span>当前仅中文界面</span>
+                  </div>
+                  <select defaultValue="zh-CN" aria-label="界面语言">
+                    <option value="zh-CN">简体中文</option>
+                    <option value="en-US">English</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+
+      {selectedProfile && (
+        <ProfileDetailDrawer
+          profile={selectedProfile}
+          liveMode={liveMode}
+          onClose={() => setSelectedProfile(null)}
+          onEdit={() => void openEditServer(selectedProfile)}
+          onAddTunnel={() => {
+            openCreateTunnel(selectedProfile);
+            setSelectedProfile(null);
+          }}
+          onEditTunnel={(proxy) => openEditTunnel(selectedProfile, proxy)}
+          onViewLogs={() => {
+            setSelectedProfile(null);
+            setActiveNavigation("logs");
+          }}
+        />
+      )}
+
+      {showAddServer && (
+        <AddServerModal
+          busy={formBusy}
+          error={formError}
+          runtimes={runtimeList}
+          onClose={() => setShowAddServer(false)}
+          onSubmit={handleCreateServer}
+        />
+      )}
+
+      {editingProfile && (
+        <EditServerModal
+          profile={editingProfile}
+          runtimes={runtimeList}
+          busy={formBusy}
+          error={formError}
+          onClose={() => setEditingProfile(null)}
+          onSubmit={handleUpdateServer}
+          onDelete={handleDeleteServer}
+        />
+      )}
+
+      {tunnelEditor && (
+        <TunnelModal
+          mode={tunnelEditor.mode}
+          profileName={tunnelEditor.profileName}
+          profileId={tunnelEditor.profileId}
+          profiles={profiles.map((profile) => ({
+            id: profile.id,
+            name: profile.name,
+          }))}
+          initial={
+            tunnelEditor.proxy
+              ? {
+                  name: tunnelEditor.proxy.name,
+                  localIp: tunnelEditor.proxy.localIp,
+                  localPort: tunnelEditor.proxy.localPort,
+                  remotePort:
+                    typeof tunnelEditor.proxy.options.remotePort === "number"
+                      ? tunnelEditor.proxy.options.remotePort
+                      : Number(tunnelEditor.proxy.options.remotePort ?? 0),
+                  enabled: tunnelEditor.proxy.enabled,
+                }
+              : undefined
+          }
+          busy={formBusy}
+          error={formError}
+          onClose={() => setTunnelEditor(null)}
+          onSubmit={handleSaveTunnel}
+          onDelete={
+            tunnelEditor.mode === "edit" ? handleDeleteTunnel : undefined
+          }
+        />
+      )}
+
+      {showImportRuntime && (
+        <ImportRuntimeModal
+          busy={formBusy}
+          error={formError}
+          onClose={() => setShowImportRuntime(false)}
+          onSubmit={handleImportRuntime}
+        />
+      )}
+
+      {showOfficialReleases && (
+        <OfficialReleasesModal
+          onClose={() => setShowOfficialReleases(false)}
+          onInstalled={refreshWorkspace}
+        />
+      )}
+    </div>
+  );
+}
+
+function MetricsGrid({
+  metrics,
+}: {
+  metrics: {
+    connected: number;
+    tunnelCount: number;
+    onlineTunnels: number;
+    errors: number;
+    profileCount: number;
+    runtimeCount: number;
+  };
+}) {
+  return (
+    <section className="metric-grid" aria-label="连接概览">
+      <article className="metric-card">
+        <span className="metric-icon metric-green"><ServerCog size={18} /></span>
+        <div><strong>{metrics.connected}</strong><span>已连接服务器</span></div>
+        <small>共 {metrics.profileCount} 台</small>
+      </article>
+      <article className="metric-card">
+        <span className="metric-icon metric-blue"><Network size={18} /></span>
+        <div><strong>{metrics.onlineTunnels}</strong><span>在线隧道</span></div>
+        <small>共 {metrics.tunnelCount} 条</small>
+      </article>
+      <article className="metric-card metric-warning-card">
+        <span className="metric-icon metric-orange"><TriangleAlert size={18} /></span>
+        <div><strong>{metrics.errors}</strong><span>需要处理</span></div>
+        <small>认证或连接异常</small>
+      </article>
+      <article className="metric-card">
+        <span className="metric-icon metric-violet"><FileClock size={18} /></span>
+        <div><strong>{metrics.runtimeCount}</strong><span>已安装版本</span></div>
+        <small>可分别绑定</small>
+      </article>
+    </section>
+  );
+}
+
+function ServerSection({
+  profiles,
+  busyProfileId,
+  onSelect,
+  onToggleConnection,
+  onRetry,
+  onAdd,
+}: {
+  profiles: ServerProfileSummary[];
+  busyProfileId: string | null;
+  onSelect: (profile: ServerProfileSummary) => void;
+  onToggleConnection: (profile: ServerProfileSummary) => void;
+  onRetry: (profile: ServerProfileSummary) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <section className="server-section">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">SERVER PROFILES</span>
+          <h2>服务器连接</h2>
+          <p>每台服务器使用独立配置、进程和运行时。</p>
+        </div>
+        <button className="filter-button" type="button">
+          全部状态
+          <ChevronDown size={15} />
+        </button>
+      </div>
+
+      {profiles.length === 0 ? (
+        <EmptyState
+          title="还没有服务器"
+          description="添加第一台 frps，Token 会安全保存在系统凭据库。"
+          actionLabel="添加服务器"
+          onAction={onAdd}
+        />
+      ) : (
+        <div className="server-grid">
+          {profiles.map((profile) => (
+            <ServerCard
+              key={profile.id}
+              profile={profile}
+              busy={busyProfileId === profile.id}
+              onSelect={onSelect}
+              onToggleConnection={onToggleConnection}
+              onRetry={onRetry}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LogsPanel({
+  logs,
+  profiles,
+  liveMode,
+}: {
+  logs: LogLineEvent[];
+  profiles: ServerProfileSummary[];
+  liveMode: boolean;
+}) {
+  const profileName = (profileId: string) =>
+    profiles.find((profile) => profile.id === profileId)?.name ?? profileId;
+
+  return (
+    <section className="page-panel">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">LIVE LOGS</span>
+          <h2>运行日志</h2>
+          <p>
+            {liveMode
+              ? "实时展示 frpc 输出，敏感字段已脱敏。"
+              : "浏览器预览无实时日志，请使用桌面应用。"}
+          </p>
+        </div>
+        <button className="filter-button" type="button">
+          INFO+
+          <ChevronDown size={15} />
+        </button>
+      </div>
+
+      <div className="log-console" aria-label="日志输出">
+        {logs.length === 0 ? (
+          <div className="log-line">
+            <span className="log-message">暂无日志。连接服务器后会在这里出现。</span>
+          </div>
+        ) : (
+          logs.map((entry, index) => (
+            <div
+              className="log-line"
+              key={`${entry.profileId}-${entry.timestamp}-${index}`}
+            >
+              <span className="log-time">
+                {entry.timestamp.includes("T")
+                  ? new Date(entry.timestamp).toLocaleTimeString("zh-CN", {
+                      hour12: false,
+                    })
+                  : entry.timestamp}
+              </span>
+              <span
+                className={`log-level log-level-${entry.level.toLowerCase()}`}
+              >
+                {entry.level}
+              </span>
+              <span className="log-profile">{profileName(entry.profileId)}</span>
+              <span className="log-message">{entry.message}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+function EmptyState({
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  description: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="empty-state">
+      <strong>{title}</strong>
+      <p>{description}</p>
+      <button className="primary-button" type="button" onClick={onAction}>
+        <Plus size={16} />
+        {actionLabel}
+      </button>
+    </div>
+  );
+}
+
+export default App;

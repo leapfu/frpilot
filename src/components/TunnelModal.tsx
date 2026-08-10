@@ -1,0 +1,209 @@
+import { FormEvent, useEffect, useState } from "react";
+import { X } from "lucide-react";
+
+export interface TunnelFormInput {
+  name: string;
+  localIp: string;
+  localPort: number;
+  remotePort: number;
+  enabled: boolean;
+}
+
+interface TunnelModalProps {
+  mode: "create" | "edit";
+  profileName: string;
+  profiles?: Array<{ id: string; name: string }>;
+  profileId?: string;
+  initial?: Partial<TunnelFormInput>;
+  busy?: boolean;
+  error?: string | null;
+  onClose: () => void;
+  onSubmit: (input: TunnelFormInput & { profileId?: string }) => Promise<void> | void;
+  onDelete?: () => Promise<void> | void;
+}
+
+export function TunnelModal({
+  mode,
+  profileName,
+  profiles,
+  profileId: initialProfileId,
+  initial,
+  busy = false,
+  error,
+  onClose,
+  onSubmit,
+  onDelete,
+}: TunnelModalProps) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [localIp, setLocalIp] = useState(initial?.localIp ?? "127.0.0.1");
+  const [localPort, setLocalPort] = useState(String(initial?.localPort ?? 22));
+  const [remotePort, setRemotePort] = useState(
+    String(initial?.remotePort ?? 6000),
+  );
+  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+  const [profileId, setProfileId] = useState(
+    initialProfileId ?? profiles?.[0]?.id ?? "",
+  );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setName(initial?.name ?? "");
+    setLocalIp(initial?.localIp ?? "127.0.0.1");
+    setLocalPort(String(initial?.localPort ?? 22));
+    setRemotePort(String(initial?.remotePort ?? 6000));
+    setEnabled(initial?.enabled ?? true);
+    setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
+    setConfirmDelete(false);
+  }, [initial, initialProfileId, profiles]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    await onSubmit({
+      name: name.trim(),
+      localIp: localIp.trim(),
+      localPort: Number(localPort),
+      remotePort: Number(remotePort),
+      enabled,
+      profileId: mode === "create" ? profileId : undefined,
+    });
+  }
+
+  const showProfilePicker = mode === "create" && (profiles?.length ?? 0) > 1;
+  const titleProfile =
+    profiles?.find((item) => item.id === profileId)?.name ?? profileName;
+
+  return (
+    <div className="drawer-layer" role="presentation">
+      <button
+        type="button"
+        className="drawer-backdrop"
+        aria-label="关闭隧道编辑"
+        onClick={onClose}
+      />
+      <form className="modal-card" onSubmit={handleSubmit}>
+        <div className="drawer-header">
+          <div>
+            <span className="eyebrow">
+              {mode === "create" ? "NEW TUNNEL" : "EDIT TUNNEL"}
+            </span>
+            <h2>{mode === "create" ? "添加 TCP 隧道" : "编辑 TCP 隧道"}</h2>
+            <p>绑定到服务器「{titleProfile}」。</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="关闭"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="form-grid">
+          {showProfilePicker && (
+            <label>
+              <span>服务器</span>
+              <select
+                required
+                value={profileId}
+                onChange={(event) => setProfileId(event.target.value)}
+              >
+                {profiles?.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            <span>名称</span>
+            <input
+              required
+              maxLength={64}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="ssh"
+            />
+          </label>
+          <label>
+            <span>本地 IP</span>
+            <input
+              required
+              value={localIp}
+              onChange={(event) => setLocalIp(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>本地端口</span>
+            <input
+              required
+              type="number"
+              min={1}
+              max={65535}
+              value={localPort}
+              onChange={(event) => setLocalPort(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>远程端口</span>
+            <input
+              required
+              type="number"
+              min={1}
+              max={65535}
+              value={remotePort}
+              onChange={(event) => setRemotePort(event.target.value)}
+            />
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            <span>启用此隧道</span>
+          </label>
+        </div>
+
+        {error && <p className="form-error">{error}</p>}
+
+        <div className="drawer-footer drawer-footer-split">
+          <div className="danger-actions">
+            {mode === "edit" && onDelete && (
+              <>
+                {!confirmDelete ? (
+                  <button
+                    className="ghost-button danger-text"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    删除隧道
+                  </button>
+                ) : (
+                  <button
+                    className="secondary-button danger-text"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onDelete()}
+                  >
+                    确认删除
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <div className="footer-actions">
+            <button className="secondary-button" type="button" onClick={onClose}>
+              取消
+            </button>
+            <button className="primary-button" type="submit" disabled={busy}>
+              {busy ? "保存中…" : mode === "create" ? "创建隧道" : "保存更改"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

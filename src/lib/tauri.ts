@@ -1,0 +1,210 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  AppInfo,
+  BatchConnectionResult,
+  ConfigPreview,
+  ConfigVerifyResult,
+  ConnectionSnapshot,
+  CreateProfileRequest,
+  CreateTcpProxyRequest,
+  LogLineEvent,
+  OfficialCatalog,
+  ProxyRecord,
+  RuntimeProbeRequest,
+  RuntimeProbeResult,
+  RuntimeRecord,
+  RuntimeSummary,
+  ServerProfile,
+  ServerProfileSummary,
+  UpdateProfileRequest,
+  UpdateTcpProxyRequest,
+} from "../types/domain";
+
+export const isTauri = () => "__TAURI_INTERNALS__" in window;
+
+function requireTauri() {
+  if (!isTauri()) {
+    throw new Error("This action requires the Tauri desktop runtime");
+  }
+}
+
+export async function getAppInfo(): Promise<AppInfo> {
+  if (!isTauri()) {
+    return {
+      appName: "FRPC Desktop",
+      appVersion: "0.1.0",
+      platform: "Browser preview",
+      architecture: "web",
+      tauriAvailable: false,
+    };
+  }
+
+  return invoke<AppInfo>("get_app_info");
+}
+
+export async function probeRuntime(
+  request: RuntimeProbeRequest,
+): Promise<RuntimeProbeResult> {
+  requireTauri();
+  return invoke<RuntimeProbeResult>("probe_frpc_runtime", { request });
+}
+
+export async function listProfileSummaries(): Promise<ServerProfileSummary[]> {
+  requireTauri();
+  return invoke<ServerProfileSummary[]>("list_profile_summaries");
+}
+
+export async function listRuntimeSummaries(): Promise<RuntimeSummary[]> {
+  requireTauri();
+  return invoke<RuntimeSummary[]>("list_runtime_summaries");
+}
+
+export async function listProfiles(): Promise<ServerProfile[]> {
+  requireTauri();
+  return invoke<ServerProfile[]>("list_profiles");
+}
+
+export async function getProfile(id: string): Promise<ServerProfile> {
+  requireTauri();
+  return invoke<ServerProfile>("get_profile", { id });
+}
+
+export async function createProfile(
+  request: CreateProfileRequest,
+): Promise<ServerProfile> {
+  requireTauri();
+  return invoke<ServerProfile>("create_profile", { request });
+}
+
+export async function updateProfile(
+  id: string,
+  request: UpdateProfileRequest,
+): Promise<ServerProfile> {
+  requireTauri();
+  return invoke<ServerProfile>("update_profile", { id, request });
+}
+
+export async function setProfileToken(
+  id: string,
+  token: string,
+): Promise<ServerProfile> {
+  requireTauri();
+  return invoke<ServerProfile>("set_profile_token", { id, token });
+}
+
+export async function deleteProfile(id: string): Promise<void> {
+  requireTauri();
+  return invoke<void>("delete_profile", { id });
+}
+
+export async function listProxies(profileId: string): Promise<ProxyRecord[]> {
+  requireTauri();
+  return invoke<ProxyRecord[]>("list_proxies", { profileId });
+}
+
+export async function getProxy(id: string): Promise<ProxyRecord> {
+  requireTauri();
+  return invoke<ProxyRecord>("get_proxy", { id });
+}
+
+export async function createTcpProxy(
+  request: CreateTcpProxyRequest,
+): Promise<ProxyRecord> {
+  requireTauri();
+  return invoke<ProxyRecord>("create_tcp_proxy", { request });
+}
+
+export async function updateTcpProxy(
+  id: string,
+  request: UpdateTcpProxyRequest,
+): Promise<ProxyRecord> {
+  requireTauri();
+  return invoke<ProxyRecord>("update_tcp_proxy", { id, request });
+}
+
+export async function deleteProxy(id: string): Promise<void> {
+  requireTauri();
+  return invoke<void>("delete_proxy", { id });
+}
+
+export async function importCustomRuntime(path: string): Promise<RuntimeRecord> {
+  requireTauri();
+  return invoke<RuntimeRecord>("import_custom_runtime", { path });
+}
+
+export async function listOfficialReleases(): Promise<OfficialCatalog> {
+  requireTauri();
+  return invoke<OfficialCatalog>("list_official_releases");
+}
+
+export async function downloadOfficialRuntime(
+  version: string,
+): Promise<RuntimeRecord> {
+  requireTauri();
+  return invoke<RuntimeRecord>("download_official_runtime", {
+    request: { version },
+  });
+}
+
+export async function previewProfileConfig(
+  profileId: string,
+): Promise<ConfigPreview> {
+  requireTauri();
+  return invoke<ConfigPreview>("preview_profile_config", { profileId });
+}
+
+export async function verifyAndSaveProfileConfig(
+  profileId: string,
+): Promise<ConfigVerifyResult> {
+  requireTauri();
+  return invoke<ConfigVerifyResult>("verify_and_save_profile_config", {
+    profileId,
+  });
+}
+
+export async function startProfile(
+  profileId: string,
+): Promise<ConnectionSnapshot> {
+  requireTauri();
+  return invoke<ConnectionSnapshot>("start_profile", { profileId });
+}
+
+export async function stopProfile(
+  profileId: string,
+): Promise<ConnectionSnapshot> {
+  requireTauri();
+  return invoke<ConnectionSnapshot>("stop_profile", { profileId });
+}
+
+export async function restartProfile(
+  profileId: string,
+): Promise<ConnectionSnapshot> {
+  requireTauri();
+  return invoke<ConnectionSnapshot>("restart_profile", { profileId });
+}
+
+export async function startAllProfiles(): Promise<BatchConnectionResult> {
+  requireTauri();
+  return invoke<BatchConnectionResult>("start_all_profiles");
+}
+
+export async function stopAllProfiles(): Promise<BatchConnectionResult> {
+  requireTauri();
+  return invoke<BatchConnectionResult>("stop_all_profiles");
+}
+
+export async function listConnections(): Promise<ConnectionSnapshot[]> {
+  requireTauri();
+  return invoke<ConnectionSnapshot[]>("list_connections");
+}
+
+export async function recentLogs(options?: {
+  profileId?: string;
+  limit?: number;
+}): Promise<LogLineEvent[]> {
+  requireTauri();
+  return invoke<LogLineEvent[]>("recent_logs", {
+    profileId: options?.profileId ?? null,
+    limit: options?.limit ?? 200,
+  });
+}

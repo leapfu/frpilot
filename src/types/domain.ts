@@ -1,0 +1,246 @@
+export type NavigationId =
+  | "overview"
+  | "servers"
+  | "tunnels"
+  | "logs"
+  | "runtimes"
+  | "settings";
+
+export type ConnectionState =
+  | "running"
+  | "reconnecting"
+  | "starting"
+  | "stopping"
+  | "stopped"
+  | "failed";
+
+export type TunnelState = "online" | "offline" | "error";
+
+export interface RuntimeSummary {
+  id: string;
+  version: string;
+  source: "bundled" | "official" | "custom";
+  platform: string;
+  architecture: string;
+  verified: boolean;
+  recommended: boolean;
+  profileCount: number;
+  size: string;
+}
+
+export interface TunnelSummary {
+  id: string;
+  name: string;
+  type: "TCP" | "UDP" | "HTTP" | "HTTPS";
+  localAddress: string;
+  publicAddress: string;
+  state: TunnelState;
+}
+
+export interface ServerProfileSummary {
+  id: string;
+  name: string;
+  address: string;
+  runtimeVersion: string;
+  runtimeSource: string;
+  state: ConnectionState;
+  uptime?: string;
+  latency?: number;
+  lastError?: string;
+  tunnels: TunnelSummary[];
+}
+
+export interface AppInfo {
+  appName: string;
+  appVersion: string;
+  platform: string;
+  architecture: string;
+  tauriAvailable: boolean;
+}
+
+export interface RuntimeProbeRequest {
+  path: string;
+}
+
+export interface RuntimeProbeResult {
+  path: string;
+  version: string;
+  rawVersionOutput: string;
+  platform: string;
+  architecture: string;
+  valid: boolean;
+  error?: string;
+}
+
+export type RuntimePolicy = "recommended" | "pinned";
+
+export interface ServerProfile {
+  id: string;
+  name: string;
+  serverAddr: string;
+  serverPort: number;
+  authType: string;
+  credentialId: string | null;
+  runtimePolicy: RuntimePolicy;
+  runtimeId: string | null;
+  autoStart: boolean;
+  startDelaySeconds: number;
+  connectTimeoutSeconds: number;
+  reconnectEnabled: boolean;
+  note: string | null;
+  configRevision: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface CreateProfileRequest {
+  name: string;
+  serverAddr: string;
+  serverPort: number;
+  token?: string | null;
+  runtimePolicy?: RuntimePolicy;
+  runtimeId?: string | null;
+  autoStart?: boolean;
+  startDelaySeconds?: number;
+  connectTimeoutSeconds?: number;
+  reconnectEnabled?: boolean;
+  note?: string | null;
+}
+
+export interface UpdateProfileRequest {
+  name?: string;
+  serverAddr?: string;
+  serverPort?: number;
+  runtimePolicy?: RuntimePolicy;
+  runtimeId?: string | null;
+  autoStart?: boolean;
+  startDelaySeconds?: number;
+  connectTimeoutSeconds?: number;
+  reconnectEnabled?: boolean;
+  note?: string | null;
+  credentialId?: string | null;
+}
+
+export type ProxyType = "tcp" | "udp" | "http" | "https";
+
+export interface ProxyRecord {
+  id: string;
+  profileId: string;
+  name: string;
+  type: ProxyType;
+  enabled: boolean;
+  localIp: string;
+  localPort: number;
+  options: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface CreateTcpProxyRequest {
+  profileId: string;
+  name: string;
+  localIp?: string;
+  localPort: number;
+  remotePort: number;
+  enabled?: boolean;
+}
+
+export interface UpdateTcpProxyRequest {
+  name?: string;
+  localIp?: string;
+  localPort?: number;
+  remotePort?: number;
+  enabled?: boolean;
+}
+
+export interface RuntimeRecord {
+  id: string;
+  version: string;
+  source: "bundled" | "official" | "custom";
+  platform: string;
+  architecture: string;
+  managedPath: string;
+  sha256: string | null;
+  verificationState: "pending" | "verified" | "failed";
+  verificationError: string | null;
+  capabilitiesKey: string;
+  rawVersionOutput: string | null;
+  installedAt: string;
+  lastCheckedAt: string;
+}
+
+export interface ConfigPreview {
+  profileId: string;
+  content: string;
+  redacted: boolean;
+  proxyCount: number;
+}
+
+export interface ConfigVerifyResult {
+  valid: boolean;
+  profileId: string;
+  runtimeId: string;
+  runtimeVersion: string;
+  configPath?: string | null;
+  configRevision?: number | null;
+  sha256?: string | null;
+  message: string;
+  rawOutput: string;
+}
+
+export interface HostTarget {
+  platform: string;
+  architecture: string;
+  assetSuffix: string;
+}
+
+export interface OfficialRelease {
+  version: string;
+  tagName: string;
+  publishedAt?: string | null;
+  prerelease: boolean;
+  compatible: boolean;
+  installed: boolean;
+  recommended: boolean;
+  assetName?: string | null;
+  downloadUrl?: string | null;
+  size?: number | null;
+  checksumUrl?: string | null;
+}
+
+export interface OfficialCatalog {
+  host: HostTarget;
+  releases: OfficialRelease[];
+  fetchedAt: string;
+}
+
+export interface ConnectionSnapshot {
+  profileId: string;
+  state: ConnectionState;
+  pid?: number | null;
+  runtimeId?: string | null;
+  runtimeVersion?: string | null;
+  startedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface BatchFailure {
+  profileId: string;
+  profileName: string;
+  error: string;
+}
+
+export interface BatchConnectionResult {
+  succeeded: ConnectionSnapshot[];
+  failed: BatchFailure[];
+}
+
+export interface LogLineEvent {
+  profileId: string;
+  stream: string;
+  level: string;
+  message: string;
+  timestamp: string;
+}
