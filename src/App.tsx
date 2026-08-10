@@ -138,6 +138,7 @@ function App() {
     closeBehavior: "tray",
     launchAtLogin: false,
     launchMinimized: false,
+    defaultStartDelaySeconds: 0,
     notifications: {
       connected: true,
       disconnected: true,
@@ -243,6 +244,30 @@ function App() {
       setAppSettings(next);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function patchSettings(
+    patch: Partial<
+      Pick<
+        AppSettings,
+        | "launchAtLogin"
+        | "launchMinimized"
+        | "defaultStartDelaySeconds"
+        | "closeBehavior"
+      >
+    >,
+  ) {
+    setAppSettings((current) => ({ ...current, ...patch }));
+    if (!isTauri()) {
+      return;
+    }
+    try {
+      const next = await updateSettings(patch);
+      setAppSettings(next);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+      await refreshWorkspace().catch(() => undefined);
     }
   }
 
@@ -362,6 +387,8 @@ function App() {
         serverPort: input.serverPort,
         runtimePolicy: input.runtimePolicy,
         runtimeId: input.runtimeId,
+        autoStart: input.autoStart,
+        startDelaySeconds: input.startDelaySeconds,
         reconnectEnabled: input.reconnectEnabled,
         note: input.note,
       });
@@ -852,7 +879,7 @@ function App() {
                 <div>
                   <span className="eyebrow">PREFERENCES</span>
                   <h2>应用设置</h2>
-                  <p>关闭行为会立即生效；托盘可启动/停止全部连接。</p>
+                  <p>开机启动、最小化与延迟连接会写入本地设置并立即生效。</p>
                 </div>
               </div>
 
@@ -879,9 +906,61 @@ function App() {
                 <label className="settings-row">
                   <div>
                     <strong>开机启动</strong>
-                    <span>后续版本接入系统登录项</span>
+                    <span>登录系统后自动打开 FRPC Desktop</span>
                   </div>
-                  <input type="checkbox" disabled checked={appSettings.launchAtLogin} />
+                  <input
+                    type="checkbox"
+                    checked={appSettings.launchAtLogin}
+                    onChange={(event) =>
+                      void patchSettings({ launchAtLogin: event.target.checked })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>启动时最小化</strong>
+                    <span>启动后隐藏主窗口，仅保留托盘</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings.launchMinimized}
+                    onChange={(event) =>
+                      void patchSettings({
+                        launchMinimized: event.target.checked,
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>启动后延迟连接</strong>
+                    <span>全局等待秒数，再启动已开启自动连接的服务器</span>
+                  </div>
+                  <input
+                    className="settings-number"
+                    type="number"
+                    min={0}
+                    max={600}
+                    aria-label="启动后延迟连接秒数"
+                    value={appSettings.defaultStartDelaySeconds}
+                    onChange={(event) => {
+                      const value = Math.min(
+                        600,
+                        Math.max(0, Number(event.target.value) || 0),
+                      );
+                      setAppSettings((current) => ({
+                        ...current,
+                        defaultStartDelaySeconds: value,
+                      }));
+                    }}
+                    onBlur={(event) => {
+                      const value = Math.min(
+                        600,
+                        Math.max(0, Number(event.target.value) || 0),
+                      );
+                      void patchSettings({ defaultStartDelaySeconds: value });
+                    }}
+                  />
                 </label>
                 <label className="settings-row">
                   <div>

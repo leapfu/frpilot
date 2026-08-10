@@ -36,6 +36,8 @@ pub struct AppSettings {
     pub close_behavior: CloseBehavior,
     pub launch_at_login: bool,
     pub launch_minimized: bool,
+    #[serde(default)]
+    pub default_start_delay_seconds: u32,
     pub notifications: NotificationSettings,
 }
 
@@ -48,6 +50,7 @@ impl Default for AppSettings {
             close_behavior: CloseBehavior::Tray,
             launch_at_login: false,
             launch_minimized: false,
+            default_start_delay_seconds: 0,
             notifications: NotificationSettings {
                 connected: true,
                 disconnected: true,
@@ -64,6 +67,7 @@ pub struct UpdateSettingsRequest {
     pub close_behavior: Option<CloseBehavior>,
     pub launch_at_login: Option<bool>,
     pub launch_minimized: Option<bool>,
+    pub default_start_delay_seconds: Option<u32>,
     pub locale: Option<String>,
     pub theme: Option<String>,
     pub notifications: Option<NotificationSettings>,

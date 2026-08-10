@@ -18,6 +18,7 @@ use infrastructure::database::Database;
 use infrastructure::settings_store;
 use serde::Serialize;
 use tauri::{Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,10 +66,16 @@ fn open_app_data(app: &tauri::App) -> AppResult<std::path::PathBuf> {
     Ok(app_data_dir)
 }
 
+fn wants_launch_minimized(settings_minimized: bool) -> bool {
+    settings_minimized
+        || std::env::args().any(|arg| arg == "--minimized" || arg == "--launch-minimized")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&'static str>>))
         .setup(|app| {
             let app_data_dir = open_app_data(app).map_err(|error| {
                 Box::<dyn std::error::Error>::from(error.to_string())
@@ -80,14 +87,46 @@ pub fn run() {
                 Box::<dyn std::error::Error>::from(error.to_string())
             })?;
             let processes = Arc::new(ProcessRegistry::new());
+            let credentials: Arc<dyn infrastructure::credentials::CredentialStore> =
+                Arc::new(SystemCredentialStore::new());
+
+            let auto_targets = application::profile_service::list_profiles(&database)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|profile| profile.auto_start)
+                .map(|profile| (profile.id, profile.start_delay_seconds))
+                .collect::<Vec<_>>();
+            let base_delay = settings.default_start_delay_seconds;
+            let launch_minimized = wants_launch_minimized(settings.launch_minimized);
+            let launch_at_login = settings.launch_at_login;
+
             app.manage(AppState {
                 db: Mutex::new(database),
-                credentials: Arc::new(SystemCredentialStore::new()),
-                app_data_dir,
+                credentials: Arc::clone(&credentials),
+                app_data_dir: app_data_dir.clone(),
                 processes: Arc::clone(&processes),
                 settings: Mutex::new(settings),
             });
             desktop::setup_tray(app)?;
+
+            let _ = application::settings_service::apply_autostart_preference(
+                app.handle(),
+                launch_at_login,
+            );
+
+            if launch_minimized {
+                desktop::hide_main_window(app.handle());
+            }
+
+            application::connection_service::schedule_auto_start_profiles(
+                app.handle(),
+                credentials,
+                app_data_dir,
+                processes,
+                auto_targets,
+                base_delay,
+            );
+
             Ok(())
         })
         .on_window_event(|window, event| {

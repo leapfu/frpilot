@@ -253,6 +253,7 @@ export interface AppSettings {
   closeBehavior: CloseBehavior;
   launchAtLogin: boolean;
   launchMinimized: boolean;
+  defaultStartDelaySeconds: number;
   notifications: NotificationSettings;
 }
 
@@ -260,6 +261,7 @@ export interface UpdateSettingsRequest {
   closeBehavior?: CloseBehavior;
   launchAtLogin?: boolean;
   launchMinimized?: boolean;
+  defaultStartDelaySeconds?: number;
   locale?: string;
   theme?: string;
   notifications?: NotificationSettings;

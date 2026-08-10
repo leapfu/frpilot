@@ -1,4 +1,4 @@
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::application::settings_service;
 use crate::commands::AppState;
@@ -12,10 +12,11 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<AppSettings> {
 
 #[tauri::command]
 pub fn update_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     request: UpdateSettingsRequest,
 ) -> AppResult<AppSettings> {
-    let settings = settings_service::update_settings(&state.app_data_dir, request)?;
+    let settings = settings_service::update_settings(&app, &state.app_data_dir, request)?;
     if let Ok(mut guard) = state.settings.lock() {
         *guard = settings.clone();
     }

@@ -1,7 +1,10 @@
 use std::path::Path;
 
+use tauri::AppHandle;
+use tauri_plugin_autostart::ManagerExt;
+
 use crate::domain::settings::{AppSettings, UpdateSettingsRequest};
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::infrastructure::settings_store;
 
 pub fn get_settings(app_data_dir: &Path) -> AppResult<AppSettings> {
@@ -9,6 +12,7 @@ pub fn get_settings(app_data_dir: &Path) -> AppResult<AppSettings> {
 }
 
 pub fn update_settings(
+    app: &AppHandle,
     app_data_dir: &Path,
     request: UpdateSettingsRequest,
 ) -> AppResult<AppSettings> {
@@ -18,9 +22,13 @@ pub fn update_settings(
     }
     if let Some(launch_at_login) = request.launch_at_login {
         settings.launch_at_login = launch_at_login;
+        sync_autostart(app, launch_at_login)?;
     }
     if let Some(launch_minimized) = request.launch_minimized {
         settings.launch_minimized = launch_minimized;
+    }
+    if let Some(default_start_delay_seconds) = request.default_start_delay_seconds {
+        settings.default_start_delay_seconds = default_start_delay_seconds.min(600);
     }
     if let Some(locale) = request.locale {
         settings.locale = locale;
@@ -33,4 +41,18 @@ pub fn update_settings(
     }
     settings_store::save(app_data_dir, &settings)?;
     Ok(settings)
+}
+
+pub fn apply_autostart_preference(app: &AppHandle, enabled: bool) -> AppResult<()> {
+    sync_autostart(app, enabled)
+}
+
+fn sync_autostart(app: &AppHandle, enabled: bool) -> AppResult<()> {
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|error| AppError::Internal(format!("failed to update autostart: {error}")))
 }

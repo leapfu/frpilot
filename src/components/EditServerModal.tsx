@@ -9,6 +9,8 @@ export interface EditServerInput {
   token?: string;
   runtimePolicy: RuntimePolicy;
   runtimeId: string | null;
+  autoStart: boolean;
+  startDelaySeconds: number;
   reconnectEnabled: boolean;
   note: string | null;
 }
@@ -43,6 +45,10 @@ export function EditServerModal({
   const [reconnectEnabled, setReconnectEnabled] = useState(
     profile.reconnectEnabled,
   );
+  const [autoStart, setAutoStart] = useState(profile.autoStart);
+  const [startDelaySeconds, setStartDelaySeconds] = useState(
+    String(profile.startDelaySeconds),
+  );
   const [note, setNote] = useState(profile.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -54,6 +60,8 @@ export function EditServerModal({
     setRuntimePolicy(profile.runtimePolicy);
     setRuntimeId(profile.runtimeId ?? "");
     setReconnectEnabled(profile.reconnectEnabled);
+    setAutoStart(profile.autoStart);
+    setStartDelaySeconds(String(profile.startDelaySeconds));
     setNote(profile.note ?? "");
     setConfirmDelete(false);
   }, [profile]);
@@ -70,6 +78,11 @@ export function EditServerModal({
       token: token.trim() ? token.trim() : undefined,
       runtimePolicy,
       runtimeId: runtimePolicy === "pinned" ? runtimeId : null,
+      autoStart,
+      startDelaySeconds: Math.min(
+        600,
+        Math.max(0, Number(startDelaySeconds) || 0),
+      ),
       reconnectEnabled,
       note: note.trim() ? note.trim() : null,
     });
@@ -169,6 +182,25 @@ export function EditServerModal({
               </select>
             </label>
           )}
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={autoStart}
+              onChange={(event) => setAutoStart(event.target.checked)}
+            />
+            <span>应用启动时自动连接</span>
+          </label>
+          <label>
+            <span>额外启动延迟（秒）</span>
+            <input
+              type="number"
+              min={0}
+              max={600}
+              value={startDelaySeconds}
+              onChange={(event) => setStartDelaySeconds(event.target.value)}
+              disabled={!autoStart}
+            />
+          </label>
           <label className="checkbox-row">
             <input
               type="checkbox"

@@ -133,6 +133,47 @@ pub fn stop_all_profiles(
     Ok(BatchConnectionResult { succeeded, failed })
 }
 
+/// Starts profiles marked `auto_start`, waiting `base_delay + profile.start_delay`
+/// measured from the moment this function is called.
+pub fn schedule_auto_start_profiles(
+    app: &AppHandle,
+    credentials: Arc<dyn CredentialStore>,
+    app_data_dir: std::path::PathBuf,
+    processes: Arc<ProcessRegistry>,
+    targets: Vec<(String, u32)>,
+    base_delay_seconds: u32,
+) {
+    if targets.is_empty() {
+        return;
+    }
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        for (profile_id, profile_delay) in targets {
+            let total_secs = u64::from(base_delay_seconds.saturating_add(profile_delay));
+            let due = std::time::Duration::from_secs(total_secs);
+            let elapsed = started.elapsed();
+            if due > elapsed {
+                std::thread::sleep(due - elapsed);
+            }
+
+            let Ok(db) = Database::open(&app_data_dir.join("frpc-desktop.db")) else {
+                continue;
+            };
+            let _ = start_profile(
+                &app,
+                &db,
+                credentials.as_ref(),
+                &app_data_dir,
+                &processes,
+                &profile_id,
+            );
+            crate::desktop::refresh_tray_tooltip(&app);
+        }
+    });
+}
+
 pub fn get_connection(
     processes: &Arc<ProcessRegistry>,
     profile_id: &str,
