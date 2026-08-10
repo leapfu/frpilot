@@ -171,6 +171,16 @@ export interface RuntimeRecord {
   lastCheckedAt: string;
 }
 
+export interface DiscoveredSystemRuntime {
+  path: string;
+  version: string;
+  platform: string;
+  architecture: string;
+  sourceHint: string;
+  alreadyImported: boolean;
+  sha256: string | null;
+}
+
 export interface ConfigPreview {
   profileId: string;
   content: string;
@@ -238,6 +248,7 @@ export interface BatchConnectionResult {
 }
 
 export type CloseBehavior = "tray" | "quit" | "ask";
+export type ThemePreference = "light" | "dark" | "system";
 
 export interface NotificationSettings {
   connected: boolean;
@@ -249,7 +260,7 @@ export interface NotificationSettings {
 export interface AppSettings {
   schemaVersion: number;
   locale: string;
-  theme: string;
+  theme: ThemePreference;
   closeBehavior: CloseBehavior;
   launchAtLogin: boolean;
   launchMinimized: boolean;
@@ -263,7 +274,7 @@ export interface UpdateSettingsRequest {
   launchMinimized?: boolean;
   defaultStartDelaySeconds?: number;
   locale?: string;
-  theme?: string;
+  theme?: ThemePreference;
   notifications?: NotificationSettings;
 }
 

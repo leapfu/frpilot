@@ -49,11 +49,13 @@ import {
   useConnectionControls,
   useLiveConnectionEvents,
 } from "./lib/connections";
+import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
 import {
   createProfile,
   createTcpProxy,
   deleteProfile,
   deleteProxy,
+  discoverSystemRuntimes,
   getAppInfo,
   getProfile,
   getProxy,
@@ -74,6 +76,7 @@ import type {
   AppInfo,
   AppSettings,
   CloseBehavior,
+  DiscoveredSystemRuntime,
   LogLineEvent,
   NavigationId,
   ProxyRecord,
@@ -81,6 +84,7 @@ import type {
   RuntimeSummary,
   ServerProfile,
   ServerProfileSummary,
+  ThemePreference,
   TunnelSummary,
 } from "./types/domain";
 
@@ -118,6 +122,13 @@ function App() {
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [profiles, setProfiles] = useState<ServerProfileSummary[]>(mockProfiles);
   const [runtimeList, setRuntimeList] = useState<RuntimeSummary[]>(mockRuntimes);
+  const [discoveredRuntimes, setDiscoveredRuntimes] = useState<
+    DiscoveredSystemRuntime[]
+  >([]);
+  const [discoveringRuntimes, setDiscoveringRuntimes] = useState(false);
+  const [importingRuntimePath, setImportingRuntimePath] = useState<string | null>(
+    null,
+  );
   const [liveMode, setLiveMode] = useState(false);
   const [showAddServer, setShowAddServer] = useState(false);
   const [showImportRuntime, setShowImportRuntime] = useState(false);
@@ -162,6 +173,7 @@ function App() {
     if (!isTauri()) {
       setProfiles(mockProfiles);
       setRuntimeList(mockRuntimes);
+      setDiscoveredRuntimes([]);
       setLiveMode(false);
       return;
     }
@@ -176,8 +188,27 @@ function App() {
     setProfiles(profileSummaries);
     setRuntimeList(runtimeSummaries.map(normalizeRuntime));
     setLiveLogs(logs);
-    setAppSettings(settings);
+    setAppSettings({
+      ...settings,
+      theme: normalizeTheme(settings.theme),
+    });
     setLiveMode(true);
+  }, []);
+
+  const refreshDiscoveredRuntimes = useCallback(async () => {
+    if (!isTauri()) {
+      setDiscoveredRuntimes([]);
+      return;
+    }
+    setDiscoveringRuntimes(true);
+    try {
+      const found = await discoverSystemRuntimes();
+      setDiscoveredRuntimes(found);
+    } catch {
+      setDiscoveredRuntimes([]);
+    } finally {
+      setDiscoveringRuntimes(false);
+    }
   }, []);
 
   const {
@@ -192,6 +223,17 @@ function App() {
   } = useConnectionControls(setProfiles, refreshWorkspace);
 
   useLiveConnectionEvents(setProfiles, setSelectedProfile, setLiveLogs);
+
+  useEffect(() => {
+    applyResolvedTheme(normalizeTheme(appSettings.theme));
+    if (normalizeTheme(appSettings.theme) !== "system") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyResolvedTheme("system");
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [appSettings.theme]);
 
   useEffect(() => {
     getAppInfo().then(setAppInfo).catch(() => undefined);
@@ -211,6 +253,13 @@ function App() {
       })
       .catch(() => undefined);
   }, [refreshWorkspace]);
+
+  useEffect(() => {
+    if (activeNavigation !== "runtimes") {
+      return;
+    }
+    refreshDiscoveredRuntimes().catch(() => undefined);
+  }, [activeNavigation, refreshDiscoveredRuntimes]);
 
   useEffect(() => {
     if (!isTauri()) {
@@ -296,16 +345,23 @@ function App() {
         | "launchMinimized"
         | "defaultStartDelaySeconds"
         | "closeBehavior"
+        | "theme"
       >
     >,
   ) {
+    if (patch.theme) {
+      applyResolvedTheme(normalizeTheme(patch.theme));
+    }
     setAppSettings((current) => ({ ...current, ...patch }));
     if (!isTauri()) {
       return;
     }
     try {
       const next = await updateSettings(patch);
-      setAppSettings(next);
+      setAppSettings({
+        ...next,
+        theme: normalizeTheme(next.theme),
+      });
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
       await refreshWorkspace().catch(() => undefined);
@@ -557,18 +613,21 @@ function App() {
   async function handleImportRuntime(path: string) {
     setFormBusy(true);
     setFormError(null);
+    setImportingRuntimePath(path);
     try {
       if (!isTauri()) {
         throw new Error("请在桌面应用中导入运行时");
       }
       await importCustomRuntime(path);
       await refreshWorkspace();
+      await refreshDiscoveredRuntimes();
       setShowImportRuntime(false);
       setActiveNavigation("runtimes");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setFormBusy(false);
+      setImportingRuntimePath(null);
     }
   }
 
@@ -903,6 +962,10 @@ function App() {
           {activeNavigation === "runtimes" && (
             <RuntimePanel
               runtimes={runtimeList}
+              discovered={discoveredRuntimes}
+              discovering={discoveringRuntimes}
+              importingPath={importingRuntimePath}
+              error={formError}
               onImport={() => {
                 setFormError(null);
                 setShowImportRuntime(true);
@@ -910,6 +973,12 @@ function App() {
               onBrowseOfficial={() => {
                 setFormError(null);
                 setShowOfficialReleases(true);
+              }}
+              onRefreshDiscovered={() => {
+                refreshDiscoveredRuntimes().catch(() => undefined);
+              }}
+              onImportDiscovered={(path) => {
+                handleImportRuntime(path).catch(() => undefined);
               }}
             />
           )}
@@ -925,6 +994,25 @@ function App() {
               </div>
 
               <div className="settings-grid">
+                <label className="settings-row">
+                  <div>
+                    <strong>外观主题</strong>
+                    <span>浅色、深色，或跟随系统</span>
+                  </div>
+                  <select
+                    value={normalizeTheme(appSettings.theme)}
+                    aria-label="外观主题"
+                    onChange={(event) =>
+                      void patchSettings({
+                        theme: event.target.value as ThemePreference,
+                      })
+                    }
+                  >
+                    <option value="system">跟随系统</option>
+                    <option value="light">浅色</option>
+                    <option value="dark">深色</option>
+                  </select>
+                </label>
                 <label className="settings-row">
                   <div>
                     <strong>关闭窗口时</strong>

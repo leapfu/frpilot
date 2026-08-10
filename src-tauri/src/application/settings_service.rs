@@ -34,7 +34,13 @@ pub fn update_settings(
         settings.locale = locale;
     }
     if let Some(theme) = request.theme {
-        settings.theme = theme;
+        let normalized = theme.to_ascii_lowercase();
+        if !matches!(normalized.as_str(), "light" | "dark" | "system") {
+            return Err(AppError::Validation(
+                "theme must be light, dark, or system".into(),
+            ));
+        }
+        settings.theme = normalized;
     }
     if let Some(notifications) = request.notifications {
         settings.notifications = notifications;
