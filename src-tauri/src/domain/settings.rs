@@ -19,6 +19,30 @@ pub struct NotificationSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LogSettings {
+    #[serde(default = "default_log_level")]
+    pub level: String,
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+    #[serde(default = "default_max_file_size_mb")]
+    pub max_file_size_mb: u32,
+    #[serde(default = "default_max_files_per_profile")]
+    pub max_files_per_profile: u32,
+}
+
+impl Default for LogSettings {
+    fn default() -> Self {
+        Self {
+            level: default_log_level(),
+            retention_days: default_retention_days(),
+            max_file_size_mb: default_max_file_size_mb(),
+            max_files_per_profile: default_max_files_per_profile(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub schema_version: u32,
     pub locale: String,
@@ -29,6 +53,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub default_start_delay_seconds: u32,
     pub notifications: NotificationSettings,
+    #[serde(default)]
+    pub logs: LogSettings,
 }
 
 impl Default for AppSettings {
@@ -47,6 +73,7 @@ impl Default for AppSettings {
                 auth_failed: true,
                 update_available: true,
             },
+            logs: LogSettings::default(),
         }
     }
 }
@@ -61,4 +88,21 @@ pub struct UpdateSettingsRequest {
     pub locale: Option<String>,
     pub theme: Option<String>,
     pub notifications: Option<NotificationSettings>,
+    pub logs: Option<LogSettings>,
+}
+
+fn default_log_level() -> String {
+    "info".into()
+}
+
+fn default_retention_days() -> u32 {
+    14
+}
+
+fn default_max_file_size_mb() -> u32 {
+    20
+}
+
+fn default_max_files_per_profile() -> u32 {
+    5
 }

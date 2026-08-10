@@ -171,6 +171,12 @@ function App() {
       authFailed: true,
       updateAvailable: true,
     },
+    logs: {
+      level: "info",
+      retentionDays: 14,
+      maxFileSizeMb: 20,
+      maxFilesPerProfile: 5,
+    },
   });
   const [appInfo, setAppInfo] = useState<AppInfo>({
     appName: "FRPC Desktop",
@@ -367,6 +373,7 @@ function App() {
         | "defaultStartDelaySeconds"
         | "closeBehavior"
         | "theme"
+        | "logs"
       >
     >,
   ) {
@@ -1305,6 +1312,69 @@ function App() {
                     onChange={(event) =>
                       void patchNotifications({
                         authFailed: event.target.checked,
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>日志保留天数</strong>
+                    <span>超过天数的磁盘日志会被清理</span>
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={appSettings.logs.retentionDays}
+                    aria-label="日志保留天数"
+                    onChange={(event) =>
+                      void patchSettings({
+                        logs: {
+                          ...appSettings.logs,
+                          retentionDays: Number(event.target.value) || 14,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>单文件大小上限 (MB)</strong>
+                    <span>超过后按日期分片轮转</span>
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={512}
+                    value={appSettings.logs.maxFileSizeMb}
+                    aria-label="日志单文件大小上限"
+                    onChange={(event) =>
+                      void patchSettings({
+                        logs: {
+                          ...appSettings.logs,
+                          maxFileSizeMb: Number(event.target.value) || 20,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>每服务器保留文件数</strong>
+                    <span>超出数量的旧日志自动删除</span>
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={appSettings.logs.maxFilesPerProfile}
+                    aria-label="每服务器日志文件数"
+                    onChange={(event) =>
+                      void patchSettings({
+                        logs: {
+                          ...appSettings.logs,
+                          maxFilesPerProfile: Number(event.target.value) || 5,
+                        },
                       })
                     }
                   />

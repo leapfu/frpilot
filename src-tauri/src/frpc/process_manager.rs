@@ -11,7 +11,9 @@ use tauri::{AppHandle, Emitter};
 use crate::domain::connection::{
     ConnectionSnapshot, ConnectionStateChangedEvent, LogLineEvent, ProcessState,
 };
+use crate::domain::settings::LogSettings;
 use crate::error::{AppError, AppResult};
+use crate::frpc::log_writer;
 use crate::infrastructure::time::now_rfc3339;
 
 const MAX_LOG_LINES: usize = 400;
@@ -21,10 +23,11 @@ const STABLE_RUNTIME: Duration = Duration::from_secs(30);
 const CRASH_WINDOW: Duration = Duration::from_secs(15);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
-#[derive(Default)]
 pub struct ProcessRegistry {
     inner: Mutex<HashMap<String, ManagedProcess>>,
     logs: Mutex<HashMap<String, VecDeque<LogLineEvent>>>,
+    app_data_dir: PathBuf,
+    log_settings: Mutex<LogSettings>,
 }
 
 #[derive(Clone)]
@@ -52,8 +55,19 @@ struct ManagedProcess {
 }
 
 impl ProcessRegistry {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(app_data_dir: PathBuf, log_settings: LogSettings) -> Self {
+        Self {
+            inner: Mutex::new(HashMap::new()),
+            logs: Mutex::new(HashMap::new()),
+            app_data_dir,
+            log_settings: Mutex::new(log_settings),
+        }
+    }
+
+    pub fn update_log_settings(&self, settings: LogSettings) {
+        if let Ok(mut guard) = self.log_settings.lock() {
+            *guard = settings;
+        }
     }
 
     pub fn snapshot(&self, profile_id: &str) -> ConnectionSnapshot {
@@ -629,6 +643,18 @@ impl ProcessRegistry {
             while buffer.len() > MAX_LOG_LINES {
                 buffer.pop_front();
             }
+        }
+
+        if let Ok(settings) = self.log_settings.lock() {
+            log_writer::append_line(
+                &self.app_data_dir,
+                &settings,
+                &event.profile_id,
+                &event.timestamp,
+                &event.stream,
+                &event.level,
+                &event.message,
+            );
         }
 
         if is_permanent_failure_message(&event.message) {

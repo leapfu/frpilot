@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::AppHandle;
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::domain::settings::{AppSettings, UpdateSettingsRequest};
+use crate::domain::settings::{AppSettings, LogSettings, UpdateSettingsRequest};
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::settings_store;
 
@@ -44,6 +44,14 @@ pub fn update_settings(
     }
     if let Some(notifications) = request.notifications {
         settings.notifications = notifications;
+    }
+    if let Some(logs) = request.logs {
+        settings.logs = LogSettings {
+            level: logs.level,
+            retention_days: logs.retention_days.clamp(1, 365),
+            max_file_size_mb: logs.max_file_size_mb.clamp(1, 512),
+            max_files_per_profile: logs.max_files_per_profile.clamp(1, 50),
+        };
     }
     settings_store::save(app_data_dir, &settings)?;
     Ok(settings)

@@ -17,6 +17,8 @@ pub fn update_settings(
     request: UpdateSettingsRequest,
 ) -> AppResult<AppSettings> {
     let settings = settings_service::update_settings(&app, &state.app_data_dir, request)?;
+    state.processes.update_log_settings(settings.logs.clone());
+    let _ = crate::frpc::log_writer::prune_logs(&state.app_data_dir, &settings.logs, None);
     if let Ok(mut guard) = state.settings.lock() {
         *guard = settings.clone();
     }

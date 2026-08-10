@@ -340,6 +340,13 @@ export interface NotificationSettings {
   updateAvailable: boolean;
 }
 
+export interface LogSettings {
+  level: string;
+  retentionDays: number;
+  maxFileSizeMb: number;
+  maxFilesPerProfile: number;
+}
+
 export interface AppSettings {
   schemaVersion: number;
   locale: string;
@@ -349,6 +356,7 @@ export interface AppSettings {
   launchMinimized: boolean;
   defaultStartDelaySeconds: number;
   notifications: NotificationSettings;
+  logs: LogSettings;
 }
 
 export interface UpdateSettingsRequest {
@@ -359,6 +367,7 @@ export interface UpdateSettingsRequest {
   locale?: string;
   theme?: ThemePreference;
   notifications?: NotificationSettings;
+  logs?: LogSettings;
 }
 
 export interface LogLineEvent {

@@ -87,7 +87,11 @@ pub fn run() {
             let settings = settings_store::load(&app_data_dir).map_err(|error| {
                 Box::<dyn std::error::Error>::from(error.to_string())
             })?;
-            let processes = Arc::new(ProcessRegistry::new());
+            let processes = Arc::new(ProcessRegistry::new(
+                app_data_dir.clone(),
+                settings.logs.clone(),
+            ));
+            let _ = frpc::log_writer::prune_logs(&app_data_dir, &settings.logs, None);
             let credentials: Arc<dyn infrastructure::credentials::CredentialStore> =
                 Arc::new(SystemCredentialStore::new());
 

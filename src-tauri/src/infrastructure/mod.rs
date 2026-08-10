@@ -29,4 +29,12 @@ pub mod paths {
     pub fn profile_backup_dir(app_data_dir: &Path, profile_id: &str) -> PathBuf {
         profile_dir(app_data_dir, profile_id).join("backups")
     }
+
+    pub fn logs_dir(app_data_dir: &Path) -> PathBuf {
+        app_data_dir.join("logs")
+    }
+
+    pub fn profile_log_dir(app_data_dir: &Path, profile_id: &str) -> PathBuf {
+        logs_dir(app_data_dir).join(profile_id)
+    }
 }
