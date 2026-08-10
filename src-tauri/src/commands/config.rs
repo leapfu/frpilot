@@ -1,6 +1,9 @@
 use tauri::State;
 
-use crate::application::config_service::{self, ConfigBackupInfo, ConfigRestoreResult};
+use crate::application::config_service::{
+    self, ConfigBackupInfo, ConfigRestoreResult, ExportConfigResult, ImportTomlPreview,
+    ImportTomlRequest, ImportTomlResult,
+};
 use crate::commands::{lock_db, AppState};
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::AppResult;
@@ -12,6 +15,29 @@ pub fn preview_profile_config(
 ) -> AppResult<ConfigPreview> {
     let db = lock_db(&state)?;
     config_service::preview_config(&db, state.credentials.as_ref(), &profile_id)
+}
+
+#[tauri::command]
+pub fn export_profile_config(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> AppResult<ExportConfigResult> {
+    let db = lock_db(&state)?;
+    config_service::export_redacted_config(&db, state.credentials.as_ref(), &profile_id)
+}
+
+#[tauri::command]
+pub fn preview_import_toml(content: String) -> AppResult<ImportTomlPreview> {
+    config_service::preview_import_toml(&content)
+}
+
+#[tauri::command]
+pub fn import_profile_toml(
+    state: State<'_, AppState>,
+    request: ImportTomlRequest,
+) -> AppResult<ImportTomlResult> {
+    let db = lock_db(&state)?;
+    config_service::import_profile_toml(&db, state.credentials.as_ref(), request)
 }
 
 #[tauri::command]

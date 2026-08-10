@@ -7,6 +7,9 @@ import type {
   ConfigVerifyResult,
   ConfigBackupInfo,
   ConfigRestoreResult,
+  ExportConfigResult,
+  ImportTomlPreview,
+  ImportTomlResult,
   ConnectionSnapshot,
   CreateProfileRequest,
   CreateProxyRequest,
@@ -201,6 +204,29 @@ export async function previewProfileConfig(
 ): Promise<ConfigPreview> {
   requireTauri();
   return invoke<ConfigPreview>("preview_profile_config", { profileId });
+}
+
+export async function exportProfileConfig(
+  profileId: string,
+): Promise<ExportConfigResult> {
+  requireTauri();
+  return invoke<ExportConfigResult>("export_profile_config", { profileId });
+}
+
+export async function previewImportToml(
+  content: string,
+): Promise<ImportTomlPreview> {
+  requireTauri();
+  return invoke<ImportTomlPreview>("preview_import_toml", { content });
+}
+
+export async function importProfileToml(request: {
+  content: string;
+  name?: string | null;
+  applyToken?: boolean;
+}): Promise<ImportTomlResult> {
+  requireTauri();
+  return invoke<ImportTomlResult>("import_profile_toml", { request });
 }
 
 export async function verifyAndSaveProfileConfig(

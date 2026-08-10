@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Boxes,
-  ChevronDown,
   CirclePlus,
   CircleStop,
   FileClock,
@@ -28,6 +27,7 @@ import {
   type EditServerInput,
 } from "./components/EditServerModal";
 import { ImportRuntimeModal } from "./components/ImportRuntimeModal";
+import { ImportTomlModal } from "./components/ImportTomlModal";
 import { OfficialReleasesModal } from "./components/OfficialReleasesModal";
 import { ProfileDetailDrawer } from "./components/ProfileDetailDrawer";
 import { RuntimePanel } from "./components/RuntimePanel";
@@ -63,6 +63,7 @@ import {
   getSettings,
   hideToTray,
   importCustomRuntime,
+  importProfileToml,
   isTauri,
   listDeletedProfiles,
   listProfileSummaries,
@@ -135,6 +136,7 @@ function App() {
   );
   const [liveMode, setLiveMode] = useState(false);
   const [showAddServer, setShowAddServer] = useState(false);
+  const [showImportToml, setShowImportToml] = useState(false);
   const [showImportRuntime, setShowImportRuntime] = useState(false);
   const [showOfficialReleases, setShowOfficialReleases] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ServerProfile | null>(
@@ -467,6 +469,32 @@ function App() {
       });
       await refreshWorkspace();
       setShowAddServer(false);
+      setActiveNavigation("servers");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleImportToml(input: {
+    content: string;
+    name: string;
+    applyToken: boolean;
+  }) {
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中导入配置");
+      }
+      await importProfileToml({
+        content: input.content,
+        name: input.name || null,
+        applyToken: input.applyToken,
+      });
+      await refreshWorkspace();
+      setShowImportToml(false);
       setActiveNavigation("servers");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
@@ -918,6 +946,11 @@ function App() {
                   setActionError(null);
                   setShowAddServer(true);
                 }}
+                onImport={() => {
+                  setFormError(null);
+                  setActionError(null);
+                  setShowImportToml(true);
+                }}
               />
             </>
           )}
@@ -953,6 +986,11 @@ function App() {
                   setFormError(null);
                   setActionError(null);
                   setShowAddServer(true);
+                }}
+                onImport={() => {
+                  setFormError(null);
+                  setActionError(null);
+                  setShowImportToml(true);
                 }}
               />
               {liveMode && deletedProfiles.length > 0 && (
@@ -1315,6 +1353,15 @@ function App() {
         />
       )}
 
+      {showImportToml && (
+        <ImportTomlModal
+          busy={formBusy}
+          error={formError}
+          onClose={() => setShowImportToml(false)}
+          onSubmit={handleImportToml}
+        />
+      )}
+
       {editingProfile && (
         <EditServerModal
           profile={editingProfile}
@@ -1447,6 +1494,7 @@ function ServerSection({
   onToggleConnection,
   onRetry,
   onAdd,
+  onImport,
 }: {
   profiles: ServerProfileSummary[];
   busyProfileId: string | null;
@@ -1454,6 +1502,7 @@ function ServerSection({
   onToggleConnection: (profile: ServerProfileSummary) => void;
   onRetry: (profile: ServerProfileSummary) => void;
   onAdd: () => void;
+  onImport?: () => void;
 }) {
   return (
     <section className="server-section">
@@ -1463,16 +1512,27 @@ function ServerSection({
           <h2>服务器连接</h2>
           <p>每台服务器使用独立配置、进程和运行时。</p>
         </div>
-        <button className="filter-button" type="button">
-          全部状态
-          <ChevronDown size={15} />
-        </button>
+        <div className="heading-actions">
+          {onImport && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={onImport}
+            >
+              导入 TOML
+            </button>
+          )}
+          <button className="filter-button" type="button" onClick={onAdd}>
+            <CirclePlus size={15} />
+            添加服务器
+          </button>
+        </div>
       </div>
 
       {profiles.length === 0 ? (
         <EmptyState
           title="还没有服务器"
-          description="添加第一台 frps，认证令牌会安全保存在系统凭据库。"
+          description="添加第一台 frps，或从现有 frpc.toml 导入。"
           actionLabel="添加服务器"
           onAction={onAdd}
         />

@@ -1,0 +1,226 @@
+use serde::Deserialize;
+
+use crate::domain::proxy::ProxyType;
+use crate::error::{AppError, AppResult};
+
+#[derive(Debug, Clone)]
+pub struct ParsedFrpcConfig {
+    pub server_addr: String,
+    pub server_port: u16,
+    pub token: Option<String>,
+    pub proxies: Vec<ParsedProxy>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParsedProxy {
+    pub name: String,
+    pub proxy_type: ProxyType,
+    pub enabled: bool,
+    pub local_ip: String,
+    pub local_port: u16,
+    pub remote_port: Option<u16>,
+    pub custom_domains: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawConfig {
+    #[serde(rename = "serverAddr", alias = "server_addr")]
+    server_addr: String,
+    #[serde(rename = "serverPort", alias = "server_port")]
+    server_port: u16,
+    #[serde(default)]
+    auth: Option<RawAuth>,
+    #[serde(default)]
+    proxies: Vec<RawProxy>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawAuth {
+    #[serde(default)]
+    method: Option<String>,
+    #[serde(default)]
+    token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawProxy {
+    name: String,
+    #[serde(rename = "type")]
+    proxy_type: String,
+    #[serde(default = "default_true")]
+    enabled: bool,
+    #[serde(rename = "localIP", alias = "local_ip", default = "default_local_ip")]
+    local_ip: String,
+    #[serde(rename = "localPort", alias = "local_port")]
+    local_port: u16,
+    #[serde(rename = "remotePort", alias = "remote_port", default)]
+    remote_port: Option<u16>,
+    #[serde(rename = "customDomains", alias = "custom_domains", default)]
+    custom_domains: Option<Vec<String>>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_local_ip() -> String {
+    "127.0.0.1".into()
+}
+
+pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
+    let raw: RawConfig = toml::from_str(content)
+        .map_err(|error| AppError::Validation(format!("invalid frpc TOML: {error}")))?;
+
+    let server_addr = raw.server_addr.trim().to_string();
+    if server_addr.is_empty() {
+        return Err(AppError::Validation("serverAddr is required".into()));
+    }
+    if raw.server_port == 0 {
+        return Err(AppError::Validation("serverPort must be 1-65535".into()));
+    }
+
+    let mut warnings = Vec::new();
+    let token = raw
+        .auth
+        .as_ref()
+        .and_then(|auth| auth.token.as_ref())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty() && value != "***");
+
+    if let Some(auth) = &raw.auth {
+        if let Some(method) = &auth.method {
+            if method != "token" {
+                warnings.push(format!("unsupported auth method '{method}', expected token"));
+            }
+        }
+    } else {
+        warnings.push("auth section missing".into());
+    }
+
+    if raw.proxies.is_empty() {
+        warnings.push("no proxies found in TOML".into());
+    }
+
+    let mut proxies = Vec::new();
+    for item in raw.proxies {
+        let name = item.name.trim().to_string();
+        if name.is_empty() {
+            warnings.push("skipped proxy with empty name".into());
+            continue;
+        }
+        let Some(proxy_type) = ProxyType::parse(item.proxy_type.trim()) else {
+            warnings.push(format!(
+                "skipped proxy '{name}': unsupported type '{}'",
+                item.proxy_type
+            ));
+            continue;
+        };
+
+        if proxy_type.requires_remote_port() && item.remote_port.unwrap_or(0) == 0 {
+            warnings.push(format!(
+                "skipped proxy '{name}': remotePort is required for {proxy_type:?}"
+            ));
+            continue;
+        }
+        if proxy_type.requires_custom_domains() {
+            let domains = item
+                .custom_domains
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .collect::<Vec<_>>();
+            if domains.is_empty() {
+                warnings.push(format!(
+                    "skipped proxy '{name}': customDomains are required for {proxy_type:?}"
+                ));
+                continue;
+            }
+            proxies.push(ParsedProxy {
+                name,
+                proxy_type,
+                enabled: item.enabled,
+                local_ip: item.local_ip.trim().to_string(),
+                local_port: item.local_port,
+                remote_port: None,
+                custom_domains: Some(domains),
+            });
+            continue;
+        }
+
+        proxies.push(ParsedProxy {
+            name,
+            proxy_type,
+            enabled: item.enabled,
+            local_ip: item.local_ip.trim().to_string(),
+            local_port: item.local_port,
+            remote_port: item.remote_port,
+            custom_domains: None,
+        });
+    }
+
+    Ok(ParsedFrpcConfig {
+        server_addr,
+        server_port: raw.server_port,
+        token,
+        proxies,
+        warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_tcp_and_http_toml() {
+        let toml = r#"
+serverAddr = "frps.example.com"
+serverPort = 7000
+
+[auth]
+method = "token"
+token = "secret-token"
+
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+
+[[proxies]]
+name = "web"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 8080
+customDomains = ["app.example.com"]
+"#;
+        let parsed = parse_toml(toml).unwrap();
+        assert_eq!(parsed.server_addr, "frps.example.com");
+        assert_eq!(parsed.server_port, 7000);
+        assert_eq!(parsed.token.as_deref(), Some("secret-token"));
+        assert_eq!(parsed.proxies.len(), 2);
+        assert_eq!(parsed.proxies[0].proxy_type, ProxyType::Tcp);
+        assert_eq!(parsed.proxies[1].proxy_type, ProxyType::Http);
+    }
+
+    #[test]
+    fn ignores_redacted_token_placeholder() {
+        let toml = r#"
+serverAddr = "frps.example.com"
+serverPort = 7000
+[auth]
+token = "***"
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localPort = 22
+remotePort = 6000
+"#;
+        let parsed = parse_toml(toml).unwrap();
+        assert!(parsed.token.is_none());
+    }
+}

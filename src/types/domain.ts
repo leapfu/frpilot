@@ -252,6 +252,37 @@ export interface ConfigRestoreResult {
   message: string;
 }
 
+export interface ImportTomlPreview {
+  serverAddr: string;
+  serverPort: number;
+  tokenPresent: boolean;
+  proxies: Array<{
+    name: string;
+    type: string;
+    localIp: string;
+    localPort: number;
+    remotePort?: number | null;
+    customDomains?: string[] | null;
+    enabled: boolean;
+  }>;
+  warnings: string[];
+}
+
+export interface ImportTomlResult {
+  profile: ServerProfile;
+  proxyCount: number;
+  warnings: string[];
+  tokenApplied: boolean;
+}
+
+export interface ExportConfigResult {
+  profileId: string;
+  fileName: string;
+  content: string;
+  redacted: boolean;
+  proxyCount: number;
+}
+
 export interface HostTarget {
   platform: string;
   architecture: string;

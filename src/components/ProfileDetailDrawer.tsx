@@ -5,6 +5,7 @@ import {
   isTauri,
   listConfigBackups,
   listProxies,
+  exportProfileConfig,
   previewProfileConfig,
   restoreConfigBackup,
   verifyAndSaveProfileConfig,
@@ -94,6 +95,41 @@ export function ProfileDetailDrawer({
     } catch (previewError) {
       setError(
         previewError instanceof Error ? previewError.message : String(previewError),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleExport() {
+    if (!isTauri()) {
+      setError("请在桌面应用中导出配置");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setRestoreMessage(null);
+    try {
+      const exported = await exportProfileConfig(profile.id);
+      const blob = new Blob([exported.content], {
+        type: "text/plain;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = exported.fileName;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setPreview({
+        profileId: exported.profileId,
+        content: exported.content,
+        redacted: exported.redacted,
+        proxyCount: exported.proxyCount,
+      });
+      setRestoreMessage(`已导出 ${exported.fileName}`);
+    } catch (exportError) {
+      setError(
+        exportError instanceof Error ? exportError.message : String(exportError),
       );
     } finally {
       setBusy(false);
@@ -249,14 +285,24 @@ export function ProfileDetailDrawer({
         <div className="drawer-section">
           <div className="section-heading compact-heading">
             <h3>配置</h3>
-            <button
-              className="filter-button compact"
-              type="button"
-              disabled={busy || !liveMode}
-              onClick={() => void handlePreview()}
-            >
-              预览 TOML
-            </button>
+            <div className="heading-actions">
+              <button
+                className="filter-button compact"
+                type="button"
+                disabled={busy || !liveMode}
+                onClick={() => void handlePreview()}
+              >
+                预览 TOML
+              </button>
+              <button
+                className="filter-button compact"
+                type="button"
+                disabled={busy || !liveMode}
+                onClick={() => void handleExport()}
+              >
+                导出脱敏
+              </button>
+            </div>
           </div>
           {preview && (
             <pre className="config-preview" aria-label="脱敏配置预览">
