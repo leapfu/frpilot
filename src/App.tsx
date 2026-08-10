@@ -1034,7 +1034,7 @@ function App() {
                 <label className="settings-row">
                   <div>
                     <strong>认证失败通知</strong>
-                    <span>Token / 鉴权失败等永久错误时提醒</span>
+                    <span>令牌或鉴权失败等永久错误时提醒</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1238,7 +1238,7 @@ function ServerSection({
       {profiles.length === 0 ? (
         <EmptyState
           title="还没有服务器"
-          description="添加第一台 frps，Token 会安全保存在系统凭据库。"
+          description="添加第一台 frps，认证令牌会安全保存在系统凭据库。"
           actionLabel="添加服务器"
           onAction={onAdd}
         />

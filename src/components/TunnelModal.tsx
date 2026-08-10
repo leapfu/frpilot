@@ -127,7 +127,7 @@ export function TunnelModal({
             />
           </label>
           <label>
-            <span>本地 IP</span>
+            <span>本地地址</span>
             <input
               required
               value={localIp}

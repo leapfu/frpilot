@@ -101,7 +101,7 @@ export function EditServerModal({
           <div>
             <span className="eyebrow">EDIT PROFILE</span>
             <h2>编辑服务器</h2>
-            <p>可修改地址、运行时绑定；Token 留空则保持不变。</p>
+            <p>可修改地址、运行时绑定；认证令牌留空则保持不变。</p>
           </div>
           <button
             type="button"

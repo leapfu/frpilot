@@ -60,7 +60,7 @@ export function AddServerModal({
           <div>
             <span className="eyebrow">NEW PROFILE</span>
             <h2>添加服务器</h2>
-            <p>Token 会写入系统凭据库，不会进入 SQLite。</p>
+            <p>认证令牌会写入系统凭据库，不会进入本地数据库。</p>
           </div>
           <button
             type="button"
@@ -110,7 +110,7 @@ export function AddServerModal({
               type="password"
               value={token}
               onChange={(event) => setToken(event.target.value)}
-              placeholder="frps auth token"
+              placeholder="服务器认证令牌"
               autoComplete="off"
             />
           </label>

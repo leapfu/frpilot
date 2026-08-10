@@ -225,7 +225,7 @@ export function ProfileDetailDrawer({
           <h3>数据来源</h3>
           <p>
             {liveMode
-              ? "详情来自本地 SQLite；Token 存放在系统凭据库。"
+              ? "详情来自本地数据库；认证令牌存放在系统凭据库。"
               : "当前为浏览器样例数据。使用 npm run tauri dev 可读写真实本地数据。"}
           </p>
         </div>

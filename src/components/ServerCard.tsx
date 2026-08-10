@@ -87,7 +87,7 @@ export function ServerCard({
         <div className="error-callout">
           <div>
             <strong>连接失败</strong>
-            <p>{profile.lastError ?? "请检查 Token、运行时和网络后重试。"}</p>
+            <p>{profile.lastError ?? "请检查认证令牌、运行时和网络后重试。"}</p>
           </div>
           <button
             type="button"
