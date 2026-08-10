@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
+use crate::application::runtime_service;
 use crate::domain::connection::ProcessState;
-use crate::domain::views::{
-    profile_summary, runtime_summary, ProfileSummaryView, RuntimeSummaryView,
-};
+use crate::domain::views::{profile_summary, ProfileSummaryView, RuntimeSummaryView};
 use crate::error::AppResult;
 use crate::frpc::process_manager::ProcessRegistry;
 use crate::infrastructure::database::{profile_repo, proxy_repo, runtime_repo, Database};
@@ -51,11 +50,5 @@ pub fn list_profile_summaries(
 }
 
 pub fn list_runtime_summaries(db: &Database) -> AppResult<Vec<RuntimeSummaryView>> {
-    let runtimes = runtime_repo::list(db.connection())?;
-    let mut summaries = Vec::with_capacity(runtimes.len());
-    for runtime in runtimes {
-        let count = runtime_repo::count_profiles(db.connection(), &runtime.id)?;
-        summaries.push(runtime_summary(&runtime, count));
-    }
-    Ok(summaries)
+    runtime_service::list_runtime_summaries(db)
 }

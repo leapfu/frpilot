@@ -26,6 +26,18 @@ export interface RuntimeSummary {
   recommended: boolean;
   profileCount: number;
   size: string;
+  sizeBytes?: number;
+}
+
+export interface RuntimeReferrer {
+  profileId: string;
+  name: string;
+}
+
+export interface CleanupUnusedRuntimesResult {
+  deleted: string[];
+  freedBytes: number;
+  message: string;
 }
 
 export interface TunnelSummary {

@@ -16,12 +16,14 @@ import type {
   CreateProfileRequest,
   CreateProxyRequest,
   CreateTcpProxyRequest,
+  CleanupUnusedRuntimesResult,
   LogLineEvent,
   OfficialCatalog,
   ProxyRecord,
   RuntimeProbeRequest,
   RuntimeProbeResult,
   RuntimeRecord,
+  RuntimeReferrer,
   RuntimeSummary,
   DiscoveredSystemRuntime,
   ServerProfile,
@@ -180,6 +182,23 @@ export async function deleteProxy(id: string): Promise<void> {
 export async function importCustomRuntime(path: string): Promise<RuntimeRecord> {
   requireTauri();
   return invoke<RuntimeRecord>("import_custom_runtime", { path });
+}
+
+export async function listRuntimeReferrers(
+  runtimeId: string,
+): Promise<RuntimeReferrer[]> {
+  requireTauri();
+  return invoke<RuntimeReferrer[]>("list_runtime_referrers", { runtimeId });
+}
+
+export async function deleteRuntime(runtimeId: string): Promise<void> {
+  requireTauri();
+  return invoke<void>("delete_runtime", { runtimeId });
+}
+
+export async function cleanupUnusedRuntimes(): Promise<CleanupUnusedRuntimesResult> {
+  requireTauri();
+  return invoke<CleanupUnusedRuntimesResult>("cleanup_unused_runtimes");
 }
 
 export async function discoverSystemRuntimes(): Promise<DiscoveredSystemRuntime[]> {

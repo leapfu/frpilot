@@ -44,6 +44,7 @@ pub struct RuntimeSummaryView {
     pub recommended: bool,
     pub profile_count: u32,
     pub size: String,
+    pub size_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,7 +143,11 @@ fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
     }
 }
 
-pub fn runtime_summary(runtime: &RuntimeRecord, profile_count: u32) -> RuntimeSummaryView {
+pub fn runtime_summary(
+    runtime: &RuntimeRecord,
+    profile_count: u32,
+    size_bytes: u64,
+) -> RuntimeSummaryView {
     RuntimeSummaryView {
         id: runtime.id.clone(),
         version: runtime.version.clone(),
@@ -154,6 +159,22 @@ pub fn runtime_summary(runtime: &RuntimeRecord, profile_count: u32) -> RuntimeSu
             || (matches!(runtime.source, crate::domain::runtime::RuntimeSource::Official)
                 && runtime.version == "0.70.1"),
         profile_count,
-        size: "—".into(),
+        size: format_size(size_bytes),
+        size_bytes,
+    }
+}
+
+fn format_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    let value = bytes as f64;
+    if value >= MB {
+        format!("{:.1} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.1} KB", value / KB)
+    } else if bytes == 0 {
+        "—".into()
+    } else {
+        format!("{bytes} B")
     }
 }

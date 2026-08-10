@@ -1,6 +1,8 @@
 use tauri::State;
 
-use crate::application::runtime_service;
+use crate::application::runtime_service::{
+    self, CleanupUnusedRuntimesResult, RuntimeReferrer,
+};
 use crate::commands::{lock_db, AppState};
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{DiscoveredSystemRuntime, RuntimeRecord};
@@ -43,4 +45,27 @@ pub fn download_official_runtime(
 ) -> AppResult<RuntimeRecord> {
     let db = lock_db(&state)?;
     runtime_service::download_official_runtime(&db, &state.app_data_dir, request)
+}
+
+#[tauri::command]
+pub fn list_runtime_referrers(
+    state: State<'_, AppState>,
+    runtime_id: String,
+) -> AppResult<Vec<RuntimeReferrer>> {
+    let db = lock_db(&state)?;
+    runtime_service::list_runtime_referrers(&db, &runtime_id)
+}
+
+#[tauri::command]
+pub fn delete_runtime(state: State<'_, AppState>, runtime_id: String) -> AppResult<()> {
+    let db = lock_db(&state)?;
+    runtime_service::delete_runtime(&db, &state.processes, &runtime_id)
+}
+
+#[tauri::command]
+pub fn cleanup_unused_runtimes(
+    state: State<'_, AppState>,
+) -> AppResult<CleanupUnusedRuntimesResult> {
+    let db = lock_db(&state)?;
+    runtime_service::cleanup_unused_runtimes(&db, &state.processes)
 }

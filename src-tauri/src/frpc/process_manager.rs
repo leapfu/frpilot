@@ -70,6 +70,20 @@ impl ProcessRegistry {
         }
     }
 
+    pub fn is_runtime_in_use(&self, runtime_id: &str) -> bool {
+        let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+        guard.values().any(|process| {
+            process.launch.runtime_id == runtime_id
+                && matches!(
+                    process.state,
+                    ProcessState::Running
+                        | ProcessState::Starting
+                        | ProcessState::Reconnecting
+                        | ProcessState::Stopping
+                )
+        })
+    }
+
     pub fn snapshot(&self, profile_id: &str) -> ConnectionSnapshot {
         let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         match guard.get(profile_id) {

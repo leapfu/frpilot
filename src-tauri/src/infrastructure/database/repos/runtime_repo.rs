@@ -81,6 +81,30 @@ pub fn count_profiles(conn: &Connection, runtime_id: &str) -> AppResult<u32> {
     Ok(count as u32)
 }
 
+pub fn list_profile_names(conn: &Connection, runtime_id: &str) -> AppResult<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(
+        "
+        SELECT id, name FROM profiles
+        WHERE runtime_id = ?1 AND deleted_at IS NULL
+        ORDER BY name ASC
+        ",
+    )?;
+    let rows = stmt
+        .query_map(params![runtime_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
+    let changed = conn.execute("DELETE FROM runtimes WHERE id = ?1", params![id])?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("runtime not found: {id}")));
+    }
+    Ok(())
+}
+
 pub fn find_recommended(conn: &Connection) -> AppResult<Option<RuntimeRecord>> {
     if let Some(runtime) = conn
         .query_row(

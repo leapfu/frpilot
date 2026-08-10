@@ -330,7 +330,13 @@ mod tests {
 
     #[test]
     fn detects_listening_local_port() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = match TcpListener::bind("127.0.0.1:0") {
+            Ok(listener) => listener,
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                return;
+            }
+            Err(error) => panic!("{error}"),
+        };
         let port = listener.local_addr().unwrap().port();
         let _keep = thread::spawn(move || {
             let _ = listener.accept();
@@ -342,7 +348,13 @@ mod tests {
 
     #[test]
     fn warns_when_nothing_listens() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = match TcpListener::bind("127.0.0.1:0") {
+            Ok(listener) => listener,
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                return;
+            }
+            Err(error) => panic!("{error}"),
+        };
         let port = listener.local_addr().unwrap().port();
         drop(listener);
         let result = check_local_port("127.0.0.1", port).unwrap();

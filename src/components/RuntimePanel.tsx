@@ -21,23 +21,32 @@ export function RuntimePanel({
   discovered = [],
   discovering = false,
   importingPath = null,
+  busy = false,
   error = null,
   onImport,
   onBrowseOfficial,
   onRefreshDiscovered,
   onImportDiscovered,
+  onDelete,
+  onCleanupUnused,
 }: {
   runtimes: RuntimeSummary[];
   discovered?: DiscoveredSystemRuntime[];
   discovering?: boolean;
   importingPath?: string | null;
+  busy?: boolean;
   error?: string | null;
   onImport?: () => void;
   onBrowseOfficial?: () => void;
   onRefreshDiscovered?: () => void;
   onImportDiscovered?: (path: string) => void;
+  onDelete?: (runtime: RuntimeSummary) => void;
+  onCleanupUnused?: () => void;
 }) {
   const pendingDiscovered = discovered.filter((item) => !item.alreadyImported);
+  const unusedCount = runtimes.filter(
+    (runtime) => runtime.source !== "bundled" && runtime.profileCount === 0,
+  ).length;
 
   return (
     <section className="runtime-panel">
@@ -48,6 +57,21 @@ export function RuntimePanel({
           <p>自动识别本机平台与已安装版本，也可下载官方包或导入自定义路径。</p>
         </div>
         <div className="heading-actions">
+          {onCleanupUnused && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy || unusedCount === 0}
+              onClick={onCleanupUnused}
+              title={
+                unusedCount === 0
+                  ? "没有未使用的运行时"
+                  : `清理 ${unusedCount} 个未使用版本`
+              }
+            >
+              清理未使用
+            </button>
+          )}
           <button className="secondary-button" type="button" onClick={onImport}>
             <Plus size={16} />
             导入自定义版本
@@ -147,40 +171,51 @@ export function RuntimePanel({
             <span>状态</span>
             <span aria-label="操作" />
           </div>
-          {runtimes.map((runtime) => (
-            <div className="runtime-row" role="row" key={runtime.id}>
-              <span className="runtime-version-cell">
-                <strong>v{runtime.version}</strong>
-                {runtime.recommended && <small>推荐版本</small>}
-              </span>
-              <span>
-                <span className={`source-chip source-${runtime.source}`}>
-                  {sourceLabels[runtime.source]}
+          {runtimes.map((runtime) => {
+            const deleteBlocked =
+              runtime.profileCount > 0 || runtime.source === "bundled";
+            const deleteTitle =
+              runtime.source === "bundled"
+                ? "内置运行时不可删除"
+                : runtime.profileCount > 0
+                  ? `仍有 ${runtime.profileCount} 台服务器在使用`
+                  : "删除版本";
+            return (
+              <div className="runtime-row" role="row" key={runtime.id}>
+                <span className="runtime-version-cell">
+                  <strong>v{runtime.version}</strong>
+                  {runtime.recommended && <small>推荐版本</small>}
                 </span>
-              </span>
-              <span className="runtime-environment">
-                <HardDrive size={14} />
-                {runtime.platform} · {runtime.architecture}
-                <small>{runtime.size}</small>
-              </span>
-              <span>{runtime.profileCount} 台服务器</span>
-              <span className="verified-state">
-                {runtime.verified ? <ShieldCheck size={16} /> : <Check size={16} />}
-                {runtime.verified ? "已验证" : "待验证"}
-              </span>
-              <span className="runtime-actions">
-                <button
-                  type="button"
-                  className="icon-button"
-                  disabled={runtime.profileCount > 0 || runtime.source === "bundled"}
-                  title={runtime.profileCount > 0 ? "仍有服务器正在使用" : "删除版本"}
-                  aria-label={`删除 v${runtime.version}`}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </span>
-            </div>
-          ))}
+                <span>
+                  <span className={`source-chip source-${runtime.source}`}>
+                    {sourceLabels[runtime.source]}
+                  </span>
+                </span>
+                <span className="runtime-environment">
+                  <HardDrive size={14} />
+                  {runtime.platform} · {runtime.architecture}
+                  <small>{runtime.size}</small>
+                </span>
+                <span>{runtime.profileCount} 台服务器</span>
+                <span className="verified-state">
+                  {runtime.verified ? <ShieldCheck size={16} /> : <Check size={16} />}
+                  {runtime.verified ? "已验证" : "待验证"}
+                </span>
+                <span className="runtime-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={busy || deleteBlocked || !onDelete}
+                    title={deleteTitle}
+                    aria-label={`删除 v${runtime.version}`}
+                    onClick={() => onDelete?.(runtime)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>

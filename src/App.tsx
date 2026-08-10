@@ -54,8 +54,10 @@ import {
   createProfile,
   createProxy,
   createTcpProxy,
+  cleanupUnusedRuntimes,
   deleteProfile,
   deleteProxy,
+  deleteRuntime,
   discoverSystemRuntimes,
   getAppInfo,
   getProfile,
@@ -743,6 +745,52 @@ function App() {
     }
   }
 
+  async function handleDeleteRuntime(runtime: RuntimeSummary) {
+    if (runtime.source === "bundled" || runtime.profileCount > 0) {
+      return;
+    }
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中删除运行时");
+      }
+      await deleteRuntime(runtime.id);
+      await refreshWorkspace();
+      await refreshDiscoveredRuntimes();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleCleanupUnusedRuntimes() {
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      if (!isTauri()) {
+        throw new Error("请在桌面应用中清理运行时");
+      }
+      const result = await cleanupUnusedRuntimes();
+      await refreshWorkspace();
+      await refreshDiscoveredRuntimes();
+      if (result.deleted.length === 0) {
+        setActionError(result.message);
+      } else {
+        const freed =
+          result.freedBytes >= 1024 * 1024
+            ? `${(result.freedBytes / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(result.freedBytes / 1024))} KB`;
+        setActionError(`${result.message}，释放约 ${freed}`);
+      }
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${isSidebarOpen ? "sidebar-open" : ""}`}>
@@ -1147,13 +1195,16 @@ function App() {
               discovered={discoveredRuntimes}
               discovering={discoveringRuntimes}
               importingPath={importingRuntimePath}
-              error={formError}
+              busy={formBusy}
+              error={formError || actionError}
               onImport={() => {
                 setFormError(null);
+                setActionError(null);
                 setShowImportRuntime(true);
               }}
               onBrowseOfficial={() => {
                 setFormError(null);
+                setActionError(null);
                 setShowOfficialReleases(true);
               }}
               onRefreshDiscovered={() => {
@@ -1161,6 +1212,12 @@ function App() {
               }}
               onImportDiscovered={(path) => {
                 handleImportRuntime(path).catch(() => undefined);
+              }}
+              onDelete={(runtime) => {
+                void handleDeleteRuntime(runtime);
+              }}
+              onCleanupUnused={() => {
+                void handleCleanupUnusedRuntimes();
               }}
             />
           )}
