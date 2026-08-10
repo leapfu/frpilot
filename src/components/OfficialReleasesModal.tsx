@@ -55,14 +55,18 @@ export function OfficialReleasesModal({
   }
 
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="关闭官方版本列表"
         onClick={onClose}
       />
-      <div className="modal-card modal-card-wide">
+      <div
+        className="modal-card modal-card-wide"
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">OFFICIAL RELEASES</span>

@@ -42,6 +42,14 @@ pub struct ImportTomlRequest {
     pub name: Option<String>,
     #[serde(default = "default_true")]
     pub apply_token: bool,
+    #[serde(default = "default_import_runtime_policy")]
+    pub runtime_policy: RuntimePolicy,
+    #[serde(default)]
+    pub runtime_id: Option<String>,
+}
+
+fn default_import_runtime_policy() -> RuntimePolicy {
+    RuntimePolicy::Recommended
 }
 
 fn default_true() -> bool {
@@ -186,6 +194,12 @@ pub fn import_profile_toml(
     };
     let token_applied = token.is_some();
 
+    runtime_service::resolve_runtime_for_profile(
+        db,
+        &request.runtime_policy,
+        &request.runtime_id,
+    )?;
+
     let profile = profile_service::create_profile(
         db,
         credentials,
@@ -194,8 +208,8 @@ pub fn import_profile_toml(
             server_addr: parsed.server_addr,
             server_port: parsed.server_port,
             token,
-            runtime_policy: RuntimePolicy::Recommended,
-            runtime_id: None,
+            runtime_policy: request.runtime_policy,
+            runtime_id: request.runtime_id,
             auto_start: false,
             start_delay_seconds: 0,
             connect_timeout_seconds: 10,

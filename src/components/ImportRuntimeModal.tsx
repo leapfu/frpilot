@@ -22,14 +22,19 @@ export function ImportRuntimeModal({
   }
 
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="关闭导入运行时"
         onClick={onClose}
       />
-      <form className="modal-card" onSubmit={handleSubmit}>
+      <form
+        className="modal-card"
+        onSubmit={handleSubmit}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">IMPORT RUNTIME</span>

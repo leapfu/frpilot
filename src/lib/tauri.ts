@@ -23,6 +23,7 @@ import type {
   RuntimeProbeRequest,
   RuntimeProbeResult,
   RuntimeRecord,
+  RuntimePolicy,
   RuntimeReferrer,
   RuntimeSummary,
   DiscoveredSystemRuntime,
@@ -256,6 +257,8 @@ export async function importProfileToml(request: {
   content: string;
   name?: string | null;
   applyToken?: boolean;
+  runtimePolicy?: RuntimePolicy;
+  runtimeId?: string | null;
 }): Promise<ImportTomlResult> {
   requireTauri();
   return invoke<ImportTomlResult>("import_profile_toml", { request });

@@ -113,14 +113,19 @@ export function TunnelModal({
   const typeLabel = proxyType.toUpperCase();
 
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="关闭隧道编辑"
         onClick={onClose}
       />
-      <form className="modal-card" onSubmit={handleSubmit}>
+      <form
+        className="modal-card"
+        onSubmit={handleSubmit}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">

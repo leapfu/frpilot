@@ -12,14 +12,20 @@ export function ClosePromptModal({
   onCancel,
 }: ClosePromptModalProps) {
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="取消关闭"
         onClick={onCancel}
       />
-      <div className="modal-card close-prompt-card" role="dialog" aria-modal="true">
+      <div
+        className="modal-card close-prompt-card"
+        role="dialog"
+        aria-modal="true"
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">CLOSE WINDOW</span>

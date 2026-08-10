@@ -1,9 +1,10 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
 import { previewImportToml } from "../lib/tauri";
-import type { ImportTomlPreview } from "../types/domain";
+import type { ImportTomlPreview, RuntimePolicy, RuntimeSummary } from "../types/domain";
 
 interface ImportTomlModalProps {
+  runtimes?: RuntimeSummary[];
   busy?: boolean;
   error?: string | null;
   onClose: () => void;
@@ -11,10 +12,13 @@ interface ImportTomlModalProps {
     content: string;
     name: string;
     applyToken: boolean;
+    runtimePolicy: RuntimePolicy;
+    runtimeId: string | null;
   }) => Promise<void> | void;
 }
 
 export function ImportTomlModal({
+  runtimes = [],
   busy = false,
   error,
   onClose,
@@ -23,6 +27,8 @@ export function ImportTomlModal({
   const [content, setContent] = useState("");
   const [name, setName] = useState("");
   const [applyToken, setApplyToken] = useState(true);
+  const [runtimePolicy, setRuntimePolicy] = useState<RuntimePolicy>("recommended");
+  const [runtimeId, setRuntimeId] = useState("");
   const [preview, setPreview] = useState<ImportTomlPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -46,27 +52,37 @@ export function ImportTomlModal({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (runtimePolicy === "pinned" && !runtimeId) {
+      return;
+    }
     await onSubmit({
       content,
       name: name.trim(),
       applyToken,
+      runtimePolicy,
+      runtimeId: runtimePolicy === "pinned" ? runtimeId : null,
     });
   }
 
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="关闭导入配置"
         onClick={onClose}
       />
-      <form className="modal-card modal-card-wide" onSubmit={handleSubmit}>
+      <form
+        className="modal-card modal-card-wide"
+        onSubmit={handleSubmit}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">IMPORT TOML</span>
             <h2>从 frpc.toml 导入</h2>
-            <p>解析 serverAddr / proxies，Token 可选择写入凭据库。</p>
+            <p>解析 serverAddr / proxies，并可同时选择要绑定的 frpc 运行时。</p>
           </div>
           <button
             type="button"
@@ -87,6 +103,36 @@ export function ImportTomlModal({
               placeholder="Imported frps.example.com"
             />
           </label>
+          <label>
+            <span>运行时策略</span>
+            <select
+              value={runtimePolicy}
+              onChange={(event) =>
+                setRuntimePolicy(event.target.value as RuntimePolicy)
+              }
+            >
+              <option value="recommended">跟随推荐版本</option>
+              <option value="pinned">固定已安装版本</option>
+            </select>
+          </label>
+          {runtimePolicy === "pinned" && (
+            <label>
+              <span>固定运行时</span>
+              <select
+                required
+                value={runtimeId}
+                onChange={(event) => setRuntimeId(event.target.value)}
+              >
+                <option value="">选择已安装版本</option>
+                {runtimes.map((runtime) => (
+                  <option key={runtime.id} value={runtime.id}>
+                    frpc {runtime.version} · {runtime.source}
+                    {runtime.recommended ? " · 推荐" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="full-span">
             <span>TOML 内容</span>
             <textarea

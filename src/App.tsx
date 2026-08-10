@@ -595,6 +595,8 @@ function App() {
     content: string;
     name: string;
     applyToken: boolean;
+    runtimePolicy: RuntimePolicy;
+    runtimeId: string | null;
   }) {
     setFormBusy(true);
     setFormError(null);
@@ -606,6 +608,8 @@ function App() {
         content: input.content,
         name: input.name || null,
         applyToken: input.applyToken,
+        runtimePolicy: input.runtimePolicy,
+        runtimeId: input.runtimeId,
       });
       await refreshWorkspace();
       setShowImportToml(false);
@@ -619,13 +623,13 @@ function App() {
 
   async function openEditServer(summary: ServerProfileSummary) {
     setFormError(null);
+    setSelectedProfile(null);
     if (!isTauri()) {
       setActionError("请在桌面应用中编辑服务器");
       return;
     }
     try {
       const profile = await getProfile(summary.id);
-      setSelectedProfile(null);
       setEditingProfile(profile);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
@@ -761,7 +765,6 @@ function App() {
 
   function openEditTunnel(summary: ServerProfileSummary, proxy: ProxyRecord) {
     setFormError(null);
-    setSelectedProfile(null);
     setTunnelEditor({
       mode: "edit",
       profileId: summary.id,
@@ -1648,10 +1651,7 @@ function App() {
           liveMode={liveMode}
           onClose={() => setSelectedProfile(null)}
           onEdit={() => void openEditServer(selectedProfile)}
-          onAddTunnel={() => {
-            openCreateTunnel(selectedProfile);
-            setSelectedProfile(null);
-          }}
+          onAddTunnel={() => openCreateTunnel(selectedProfile)}
           onEditTunnel={(proxy) => openEditTunnel(selectedProfile, proxy)}
           onViewLogs={() => {
             setSelectedProfile(null);
@@ -1672,6 +1672,7 @@ function App() {
 
       {showImportToml && (
         <ImportTomlModal
+          runtimes={runtimeList}
           busy={formBusy}
           error={formError}
           onClose={() => setShowImportToml(false)}

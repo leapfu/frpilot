@@ -21,6 +21,12 @@ import type {
   ServerProfileSummary,
 } from "../types/domain";
 
+const runtimeSourceLabels: Record<string, string> = {
+  bundled: "内置",
+  official: "官方",
+  custom: "自定义",
+};
+
 interface ProfileDetailDrawerProps {
   profile: ServerProfileSummary;
   liveMode: boolean;
@@ -234,19 +240,32 @@ export function ProfileDetailDrawer({
   }
 
   return (
-    <div className="drawer-layer" role="presentation">
+    <div className="drawer-layer drawer-panel-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
         aria-label="关闭服务器详情"
         onClick={onClose}
       />
-      <aside className="detail-drawer" aria-label={`${profile.name} 详情`}>
+      <aside
+        className="detail-drawer"
+        aria-label={`${profile.name} 详情`}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <span className="eyebrow">PROFILE DETAIL</span>
             <h2>{profile.name}</h2>
-            <p>{profile.address}</p>
+            <p className="drawer-meta">
+              <span className="mono-cell">{profile.address}</span>
+              <span className="drawer-meta-sep">·</span>
+              <span>
+                frpc v{profile.runtimeVersion}
+                {" · "}
+                {runtimeSourceLabels[profile.runtimeSource] ?? profile.runtimeSource}
+              </span>
+            </p>
           </div>
           <button
             type="button"
@@ -258,7 +277,8 @@ export function ProfileDetailDrawer({
           </button>
         </div>
 
-        <div className="drawer-section">
+        <div className="detail-drawer-body">
+        <div className="drawer-section drawer-section-first">
           <div className="section-heading compact-heading">
             <h3>隧道</h3>
             <button
@@ -407,6 +427,7 @@ export function ProfileDetailDrawer({
         </div>
 
         {error && <p className="form-error">{error}</p>}
+        </div>
 
         <div className="drawer-footer drawer-footer-wrap">
           <button className="secondary-button" type="button" onClick={onViewLogs}>
