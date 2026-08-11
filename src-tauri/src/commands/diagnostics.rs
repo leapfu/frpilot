@@ -17,5 +17,11 @@ pub fn run_diagnostics(
     profile_id: String,
 ) -> AppResult<DiagnosticsReport> {
     let db = lock_db(&state)?;
-    diagnostics_service::run_diagnostics(&db, state.credentials.as_ref(), &profile_id)
+    diagnostics_service::run_diagnostics(
+        &db,
+        state.credentials.as_ref(),
+        &state.app_data_dir,
+        &state.processes,
+        &profile_id,
+    )
 }

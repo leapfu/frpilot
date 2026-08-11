@@ -21,6 +21,8 @@ pub struct ParsedProxy {
     pub local_port: u16,
     pub remote_port: Option<u16>,
     pub custom_domains: Option<Vec<String>>,
+    pub subdomain: Option<String>,
+    pub locations: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -58,6 +60,10 @@ struct RawProxy {
     remote_port: Option<u16>,
     #[serde(rename = "customDomains", alias = "custom_domains", default)]
     custom_domains: Option<Vec<String>>,
+    #[serde(default)]
+    subdomain: Option<String>,
+    #[serde(default)]
+    locations: Option<Vec<String>>,
 }
 
 fn default_true() -> bool {
@@ -123,7 +129,7 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
             ));
             continue;
         }
-        if proxy_type.requires_custom_domains() {
+        if proxy_type.requires_http_routing() {
             let domains = item
                 .custom_domains
                 .clone()
@@ -132,9 +138,22 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty())
                 .collect::<Vec<_>>();
-            if domains.is_empty() {
+            let subdomain = item
+                .subdomain
+                .as_ref()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty());
+            let locations = item
+                .locations
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .collect::<Vec<_>>();
+            if domains.is_empty() && subdomain.is_none() {
                 warnings.push(format!(
-                    "skipped proxy '{name}': customDomains are required for {proxy_type:?}"
+                    "skipped proxy '{name}': customDomains or subdomain required for {proxy_type:?}"
                 ));
                 continue;
             }
@@ -145,7 +164,9 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
                 local_ip: item.local_ip.trim().to_string(),
                 local_port: item.local_port,
                 remote_port: None,
-                custom_domains: Some(domains),
+                custom_domains: if domains.is_empty() { None } else { Some(domains) },
+                subdomain,
+                locations: if locations.is_empty() { None } else { Some(locations) },
             });
             continue;
         }
@@ -158,6 +179,8 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
             local_port: item.local_port,
             remote_port: item.remote_port,
             custom_domains: None,
+            subdomain: None,
+            locations: None,
         });
     }
 

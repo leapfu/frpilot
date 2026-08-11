@@ -56,6 +56,19 @@ fn quit_application(app: tauri::AppHandle) {
     desktop::quit_application(&app);
 }
 
+#[tauri::command]
+fn open_app_data_dir(app: tauri::AppHandle) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let state = app
+        .try_state::<commands::AppState>()
+        .ok_or_else(|| AppError::Internal("app state unavailable".into()))?;
+    let path = state.app_data_dir.clone();
+    app.opener()
+        .open_path(path.to_string_lossy().as_ref(), None::<&str>)
+        .map_err(|error| AppError::Internal(format!("failed to open app data dir: {error}")))?;
+    Ok(())
+}
+
 fn open_app_data(app: &tauri::App) -> AppResult<std::path::PathBuf> {
     let app_data_dir = app
         .path()
@@ -184,6 +197,7 @@ pub fn run() {
             probe_frpc_runtime,
             hide_to_tray,
             quit_application,
+            open_app_data_dir,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::profile::list_profiles,

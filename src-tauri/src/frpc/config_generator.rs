@@ -37,6 +37,10 @@ struct FrpcProxy {
     remote_port: Option<u16>,
     #[serde(rename = "customDomains", skip_serializing_if = "Option::is_none")]
     custom_domains: Option<Vec<String>>,
+    #[serde(rename = "subdomain", skip_serializing_if = "Option::is_none")]
+    subdomain: Option<String>,
+    #[serde(rename = "locations", skip_serializing_if = "Option::is_none")]
+    locations: Option<Vec<String>>,
 }
 
 pub fn generate(
@@ -87,13 +91,20 @@ fn map_proxy(proxy: &ProxyRecord) -> AppResult<FrpcProxy> {
                 local_port: proxy.local_port,
                 remote_port: Some(options.remote_port),
                 custom_domains: None,
+                subdomain: None,
+                locations: None,
             })
         }
         ProxyType::Http | ProxyType::Https => {
             let options: DomainOptions = serde_json::from_value(proxy.options.clone())?;
-            if options.custom_domains.is_empty() {
+            let has_domains = !options.custom_domains.is_empty();
+            let has_subdomain = options
+                .subdomain
+                .as_ref()
+                .is_some_and(|value| !value.is_empty());
+            if !has_domains && !has_subdomain {
                 return Err(AppError::Validation(format!(
-                    "proxy {} requires at least one custom domain",
+                    "proxy {} requires customDomains or subdomain",
                     proxy.name
                 )));
             }
@@ -104,7 +115,13 @@ fn map_proxy(proxy: &ProxyRecord) -> AppResult<FrpcProxy> {
                 local_ip: proxy.local_ip.clone(),
                 local_port: proxy.local_port,
                 remote_port: None,
-                custom_domains: Some(options.custom_domains),
+                custom_domains: if has_domains {
+                    Some(options.custom_domains)
+                } else {
+                    None
+                },
+                subdomain: options.subdomain.filter(|value| !value.is_empty()),
+                locations: options.locations.filter(|items| !items.is_empty()),
             })
         }
     }

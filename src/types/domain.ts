@@ -176,6 +176,8 @@ export interface CreateProxyRequest {
   localPort: number;
   remotePort?: number;
   customDomains?: string[];
+  subdomain?: string;
+  locations?: string[];
   enabled?: boolean;
 }
 
@@ -185,6 +187,8 @@ export interface UpdateProxyRequest {
   localPort?: number;
   remotePort?: number;
   customDomains?: string[];
+  subdomain?: string;
+  locations?: string[];
   enabled?: boolean;
 }
 
@@ -346,6 +350,11 @@ export interface OfficialCatalog {
   fetchedAt: string;
 }
 
+export interface TunnelRuntimeState {
+  name: string;
+  state: TunnelState | string;
+}
+
 export interface ConnectionSnapshot {
   profileId: string;
   state: ConnectionState;
@@ -354,6 +363,7 @@ export interface ConnectionSnapshot {
   runtimeVersion?: string | null;
   startedAt?: string | null;
   lastError?: string | null;
+  tunnelStates?: TunnelRuntimeState[];
 }
 
 export interface BatchFailure {

@@ -1,6 +1,6 @@
 [package]
 name = "frpc-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "A cross-platform desktop client for frpc"
 authors = ["FRPC Desktop contributors"]
 edition = "2021"

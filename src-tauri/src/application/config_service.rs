@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -231,6 +232,8 @@ pub fn import_profile_toml(
                 local_port: proxy.local_port,
                 remote_port: proxy.remote_port,
                 custom_domains: proxy.custom_domains,
+                subdomain: proxy.subdomain,
+                locations: proxy.locations,
                 enabled: proxy.enabled,
             },
         ) {
@@ -303,7 +306,7 @@ pub fn prepare_verify_config(
     fs::create_dir_all(&backup_dir).map_err(io_error)?;
 
     let temp_path = profile_dir.join(format!("frpc.verify.{}.toml", Uuid::new_v4()));
-    fs::write(&temp_path, &content).map_err(io_error)?;
+    write_secret_file(&temp_path, &content)?;
 
     Ok(VerifyDraft {
         profile_id: profile_id.to_string(),
@@ -324,11 +327,12 @@ pub fn finish_verify_config(
 ) -> AppResult<ConfigVerifyResult> {
     if !verify.valid {
         let _ = fs::remove_file(&draft.temp_path);
+        draft.temp_path = PathBuf::new();
         return Ok(ConfigVerifyResult {
             valid: false,
-            profile_id: draft.profile_id,
-            runtime_id: draft.runtime_id,
-            runtime_version: draft.runtime_version,
+            profile_id: draft.profile_id.clone(),
+            runtime_id: draft.runtime_id.clone(),
+            runtime_version: draft.runtime_version.clone(),
             config_path: None,
             config_revision: None,
             sha256: None,
@@ -345,10 +349,14 @@ pub fn finish_verify_config(
             draft.profile.config_revision,
             chrono::Utc::now().format("%Y%m%d%H%M%S")
         );
-        fs::copy(&final_path, backup_dir.join(backup_name)).map_err(io_error)?;
+        let backup_path = backup_dir.join(backup_name);
+        fs::copy(&final_path, &backup_path).map_err(io_error)?;
+        harden_secret_file(&backup_path)?;
     }
 
     fs::rename(&draft.temp_path, &final_path).map_err(io_error)?;
+    draft.temp_path = PathBuf::new();
+    harden_secret_file(&final_path)?;
     let sha256 = hex::encode(Sha256::digest(draft.content.as_bytes()));
     draft.profile.config_revision += 1;
     draft.profile.runtime_id = Some(draft.runtime_id.clone());
@@ -362,9 +370,9 @@ pub fn finish_verify_config(
 
     Ok(ConfigVerifyResult {
         valid: true,
-        profile_id: draft.profile_id,
-        runtime_id: draft.runtime_id,
-        runtime_version: draft.runtime_version,
+        profile_id: draft.profile_id.clone(),
+        runtime_id: draft.runtime_id.clone(),
+        runtime_version: draft.runtime_version.clone(),
         config_path: Some(final_path.to_string_lossy().to_string()),
         config_revision: Some(draft.profile.config_revision),
         sha256: Some(sha256),
@@ -453,13 +461,19 @@ pub fn restore_config_backup(
             profile.config_revision,
             chrono::Utc::now().format("%Y%m%d%H%M%S")
         );
-        fs::copy(&final_path, backup_dir.join(backup_name)).map_err(io_error)?;
+        let backup_out = backup_dir.join(backup_name);
+        fs::copy(&final_path, &backup_out).map_err(io_error)?;
+        harden_secret_file(&backup_out)?;
     }
 
     let content = fs::read(&backup_path).map_err(io_error)?;
     let temp_path = profile_dir.join(format!("frpc.restore.{}.toml", Uuid::new_v4()));
-    fs::write(&temp_path, &content).map_err(io_error)?;
-    fs::rename(&temp_path, &final_path).map_err(io_error)?;
+    write_secret_file(&temp_path, &content)?;
+    if let Err(error) = fs::rename(&temp_path, &final_path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(io_error(error));
+    }
+    harden_secret_file(&final_path)?;
 
     profile.config_revision += 1;
     profile.updated_at = now_rfc3339();
@@ -477,6 +491,35 @@ pub fn restore_config_backup(
         message: format!("已从备份 {safe_name} 恢复配置"),
     })
 }
+
+impl Drop for VerifyDraft {
+    fn drop(&mut self) {
+        if self.temp_path.exists() {
+            let _ = fs::remove_file(&self.temp_path);
+        }
+    }
+}
+
+fn write_secret_file(path: &Path, content: impl AsRef<[u8]>) -> AppResult<()> {
+    let mut file = fs::File::create(path).map_err(io_error)?;
+    file.write_all(content.as_ref()).map_err(io_error)?;
+    file.sync_all().map_err(io_error)?;
+    drop(file);
+    harden_secret_file(path)
+}
+
+fn harden_secret_file(path: &Path) -> AppResult<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::metadata(path).map_err(io_error)?.permissions();
+        permissions.set_mode(0o600);
+        fs::set_permissions(path, permissions).map_err(io_error)?;
+    }
+    let _ = path;
+    Ok(())
+}
+
 
 fn load_token(
     _db: &Database,

@@ -1,11 +1,15 @@
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::application::{profile_service, runtime_service};
+use crate::application::{config_service, profile_service, runtime_service};
+use crate::domain::connection::ProcessState;
 use crate::domain::proxy::ProxyType;
 use crate::error::AppResult;
+use crate::frpc::process_manager::ProcessRegistry;
 use crate::infrastructure::credentials::CredentialStore;
 use crate::infrastructure::database::{proxy_repo, Database};
 use crate::infrastructure::time::now_rfc3339;
@@ -102,24 +106,91 @@ pub fn check_local_port(host: &str, port: u16) -> AppResult<PortCheckResult> {
 pub fn run_diagnostics(
     db: &Database,
     credentials: &dyn CredentialStore,
+    app_data_dir: &Path,
+    processes: &Arc<ProcessRegistry>,
     profile_id: &str,
 ) -> AppResult<DiagnosticsReport> {
     let profile = profile_service::get_profile(db, profile_id)?;
     let proxies = proxy_repo::list_by_profile(db.connection(), profile_id)?;
     let mut checks = Vec::new();
 
+    let connection = processes.snapshot(profile_id);
+    checks.push(match connection.state {
+        ProcessState::Running => DiagnosticsCheck {
+            id: "process".into(),
+            status: CheckStatus::Pass,
+            title: "进程状态".into(),
+            detail: format!(
+                "运行中{}",
+                connection
+                    .pid
+                    .map(|pid| format!(" (pid {pid})"))
+                    .unwrap_or_default()
+            ),
+            fix_hint: None,
+        },
+        ProcessState::Reconnecting => DiagnosticsCheck {
+            id: "process".into(),
+            status: CheckStatus::Warn,
+            title: "进程状态".into(),
+            detail: "正在重连".into(),
+            fix_hint: Some("等待连接稳定，或查看实时日志".into()),
+        },
+        ProcessState::Starting => DiagnosticsCheck {
+            id: "process".into(),
+            status: CheckStatus::Warn,
+            title: "进程状态".into(),
+            detail: "正在启动".into(),
+            fix_hint: Some("等待连接稳定，或查看实时日志".into()),
+        },
+        ProcessState::Failed => DiagnosticsCheck {
+            id: "process".into(),
+            status: CheckStatus::Fail,
+            title: "进程状态".into(),
+            detail: connection
+                .last_error
+                .unwrap_or_else(|| "连接失败".into()),
+            fix_hint: Some("检查 Token、运行时和 frps 连通性后重试".into()),
+        },
+        ProcessState::Stopping | ProcessState::Stopped => DiagnosticsCheck {
+            id: "process".into(),
+            status: CheckStatus::Warn,
+            title: "进程状态".into(),
+            detail: "当前未连接".into(),
+            fix_hint: Some("可在概览或服务器页启动连接".into()),
+        },
+    });
+
     match runtime_service::resolve_runtime_for_profile(
         db,
         &profile.runtime_policy,
         &profile.runtime_id,
     ) {
-        Ok(runtime) => checks.push(DiagnosticsCheck {
-            id: "runtime".into(),
-            status: CheckStatus::Pass,
-            title: "运行时".into(),
-            detail: format!("frpc {} ({})", runtime.version, runtime.source.as_str()),
-            fix_hint: None,
-        }),
+        Ok(runtime) => {
+            let arch_ok = runtime.platform == std::env::consts::OS
+                && runtime.architecture == std::env::consts::ARCH;
+            checks.push(DiagnosticsCheck {
+                id: "runtime".into(),
+                status: if arch_ok {
+                    CheckStatus::Pass
+                } else {
+                    CheckStatus::Warn
+                },
+                title: "运行时".into(),
+                detail: format!(
+                    "frpc {} ({}/{}) · {}",
+                    runtime.version,
+                    runtime.platform,
+                    runtime.architecture,
+                    runtime.source.as_str()
+                ),
+                fix_hint: if arch_ok {
+                    None
+                } else {
+                    Some("当前运行时平台/架构与本机不一致，建议重新下载或导入".into())
+                },
+            });
+        }
         Err(error) => checks.push(DiagnosticsCheck {
             id: "runtime".into(),
             status: CheckStatus::Fail,
@@ -265,12 +336,82 @@ pub fn run_diagnostics(
         }
     }
 
-    checks.push(DiagnosticsCheck {
-        id: "authHint".into(),
-        status: CheckStatus::Skip,
-        title: "鉴权结果".into(),
-        detail: "需实际连接 frps 后才能确认 Token 是否被接受".into(),
-        fix_hint: Some("启动连接后查看日志中的 login 结果".into()),
+    match config_service::prepare_verify_config(db, credentials, app_data_dir, profile_id) {
+        Ok(draft) => {
+            let runtime_path = draft.runtime_path.clone();
+            let temp_path = draft.temp_path.clone();
+            match crate::frpc::config_validator::verify_config(&runtime_path, &temp_path) {
+                Ok(verify) => checks.push(DiagnosticsCheck {
+                    id: "configVerify".into(),
+                    status: if verify.valid {
+                        CheckStatus::Pass
+                    } else {
+                        CheckStatus::Fail
+                    },
+                    title: "配置验证".into(),
+                    detail: verify.message,
+                    fix_hint: if verify.valid {
+                        None
+                    } else {
+                        Some("根据 frpc verify 输出修正隧道或服务器配置".into())
+                    },
+                }),
+                Err(error) => checks.push(DiagnosticsCheck {
+                    id: "configVerify".into(),
+                    status: CheckStatus::Fail,
+                    title: "配置验证".into(),
+                    detail: error.to_string(),
+                    fix_hint: Some("确认运行时可执行，并检查配置文件权限".into()),
+                }),
+            }
+            drop(draft);
+        }
+        Err(error) => checks.push(DiagnosticsCheck {
+            id: "configVerify".into(),
+            status: CheckStatus::Fail,
+            title: "配置验证".into(),
+            detail: error.to_string(),
+            fix_hint: Some("补全 Token 与隧道后重试验证".into()),
+        }),
+    }
+
+    let recent = processes.recent_logs(profile_id, 80);
+    let auth_fail = recent.iter().any(|line| {
+        let lower = line.message.to_ascii_lowercase();
+        lower.contains("login to server failed")
+            || lower.contains("authorization failed")
+            || lower.contains("authentication failed")
+            || lower.contains("invalid token")
+            || lower.contains("auth failed")
+    });
+    let auth_ok = recent.iter().any(|line| {
+        let lower = line.message.to_ascii_lowercase();
+        lower.contains("login to server success") || lower.contains("login success")
+    });
+    checks.push(if auth_fail {
+        DiagnosticsCheck {
+            id: "authHint".into(),
+            status: CheckStatus::Fail,
+            title: "鉴权结果".into(),
+            detail: "最近日志显示登录/鉴权失败".into(),
+            fix_hint: Some("检查 Token 是否与 frps 一致".into()),
+        }
+    } else if auth_ok {
+        DiagnosticsCheck {
+            id: "authHint".into(),
+            status: CheckStatus::Pass,
+            title: "鉴权结果".into(),
+            detail: "最近日志显示已成功登录 frps".into(),
+            fix_hint: None,
+        }
+    } else {
+        DiagnosticsCheck {
+            id: "authHint".into(),
+            status: CheckStatus::Skip,
+            title: "鉴权结果".into(),
+            detail: "尚无足够日志判断 Token 是否被接受".into(),
+            fix_hint: Some("启动连接后查看实时日志中的 login 结果".into()),
+        }
     });
 
     Ok(DiagnosticsReport {

@@ -46,6 +46,7 @@ pub fn start_profile(
     let config_path = paths::profile_config_path(app_data_dir, profile_id);
     let work_dir = paths::profile_dir(app_data_dir, profile_id);
 
+    let server_endpoint = format!("{}:{}", profile.server_addr, profile.server_port);
     processes.start(
         app,
         profile_id,
@@ -55,6 +56,7 @@ pub fn start_profile(
         &config_path,
         &work_dir,
         profile.reconnect_enabled,
+        &server_endpoint,
     )
 }
 

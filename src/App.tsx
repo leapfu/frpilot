@@ -44,6 +44,7 @@ import {
   type TunnelFormInput,
 } from "./components/TunnelModal";
 import { UndoBanner } from "./components/UndoBanner";
+import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
   requestPermission,
@@ -59,6 +60,7 @@ import {
 } from "./lib/connections";
 import { buildCommandItems } from "./lib/commandItems";
 import { mergeDiscoveredRuntimes } from "./lib/runtimeDiscovery";
+import { matchesSearch } from "./lib/format";
 import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
 import {
   createProfile,
@@ -80,6 +82,7 @@ import {
   listDeletedProfiles,
   listProfileSummaries,
   listRuntimeSummaries,
+  openAppDataDir,
   quitApplication,
   restoreProfile,
   setProfileToken,
@@ -170,6 +173,7 @@ function App() {
   const [deletedProfiles, setDeletedProfiles] = useState<ServerProfile[]>([]);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [showClosePrompt, setShowClosePrompt] = useState(false);
+  const [listQuery, setListQuery] = useState("");
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [workspaceRefreshing, setWorkspaceRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<{
@@ -347,6 +351,26 @@ function App() {
     stopAll,
   } = useConnectionControls(setProfiles, refreshWorkspace);
 
+  useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+    let unlisten: (() => void) | undefined;
+    void listen<string>("app://open-profile", (event) => {
+      const profile = profiles.find((item) => item.id === event.payload);
+      if (profile) {
+        setSelectedProfile(profile);
+        setActiveNavigation("servers");
+        setSidebarOpen(false);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [profiles]);
+
   useLiveConnectionEvents(setProfiles, setSelectedProfile);
 
   useEffect(() => {
@@ -523,17 +547,48 @@ function App() {
     };
   }, [profiles, runtimeList.length]);
 
-  const tunnels = useMemo<TunnelRow[]>(
-    () =>
-      profiles.flatMap((profile) =>
-        profile.tunnels.map((tunnel) => ({
-          ...tunnel,
-          profileId: profile.id,
-          profileName: profile.name,
-        })),
+  const filteredProfiles = useMemo(() => {
+    if (!listQuery.trim()) {
+      return profiles;
+    }
+    return profiles.filter((profile) =>
+      matchesSearch(
+        listQuery,
+        profile.name,
+        profile.address,
+        profile.runtimeVersion,
+        ...profile.tunnels.flatMap((tunnel) => [
+          tunnel.name,
+          tunnel.localAddress,
+          tunnel.publicAddress,
+          tunnel.type,
+        ]),
       ),
-    [profiles],
-  );
+    );
+  }, [listQuery, profiles]);
+
+  const tunnels = useMemo<TunnelRow[]>(() => {
+    const rows = profiles.flatMap((profile) =>
+      profile.tunnels.map((tunnel) => ({
+        ...tunnel,
+        profileId: profile.id,
+        profileName: profile.name,
+      })),
+    );
+    if (!listQuery.trim()) {
+      return rows;
+    }
+    return rows.filter((tunnel) =>
+      matchesSearch(
+        listQuery,
+        tunnel.profileName,
+        tunnel.name,
+        tunnel.localAddress,
+        tunnel.publicAddress,
+        tunnel.type,
+      ),
+    );
+  }, [listQuery, profiles]);
 
   const navigation = navigationBase.map((item) => {
     if (item.id === "servers") {
@@ -794,6 +849,8 @@ function App() {
           localPort: input.localPort,
           remotePort: input.remotePort,
           customDomains: input.customDomains,
+          subdomain: input.subdomain,
+          locations: input.locations,
           enabled: input.enabled,
         });
       } else if (tunnelEditor.proxy) {
@@ -803,6 +860,8 @@ function App() {
           localPort: input.localPort,
           remotePort: input.remotePort,
           customDomains: input.customDomains,
+          subdomain: input.subdomain,
+          locations: input.locations,
           enabled: input.enabled,
         });
       }
@@ -1090,16 +1149,29 @@ function App() {
           </div>
 
           <div className="topbar-actions">
-            <button
-              type="button"
-              className="search-box"
-              aria-label="打开命令面板"
-              onClick={() => setShowCommandPalette(true)}
-            >
+            <label className="search-box" aria-label="搜索服务器或隧道">
               <Search size={16} aria-hidden="true" />
-              <span className="search-box-placeholder">搜索服务器或隧道</span>
-              <kbd>{commandPaletteShortcut()}</kbd>
-            </button>
+              <input
+                className="search-box-placeholder"
+                value={listQuery}
+                onChange={(event) => setListQuery(event.target.value)}
+                placeholder="搜索服务器或隧道"
+              />
+              <kbd
+                role="button"
+                tabIndex={0}
+                title="打开命令面板"
+                onClick={() => setShowCommandPalette(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setShowCommandPalette(true);
+                  }
+                }}
+              >
+                {commandPaletteShortcut()}
+              </kbd>
+            </label>
             <button
               className="secondary-button"
               type="button"
@@ -1203,9 +1275,25 @@ function App() {
               </section>
 
               <MetricsGrid metrics={metrics} />
+              {liveMode && runtimeList.length === 0 && (
+                <EmptyState
+                  title="还没有可用的 frpc 运行时"
+                  description="先下载官方版本或导入本机 frpc，才能验证配置并启动连接。"
+                  actionLabel="获取官方 frpc"
+                  onAction={() => {
+                    setActiveNavigation("runtimes");
+                    setShowOfficialReleases(true);
+                  }}
+                  secondaryLabel="导入本机 frpc"
+                  onSecondaryAction={() => {
+                    setActiveNavigation("runtimes");
+                    setShowImportRuntime(true);
+                  }}
+                />
+              )}
               {renderWorkspaceFeedback()}
               <ServerSection
-                profiles={profiles}
+                profiles={filteredProfiles}
                 busyProfileId={busyProfileId}
                 onSelect={setSelectedProfile}
                 onToggleConnection={toggleConnection}
@@ -1219,9 +1307,21 @@ function App() {
           {activeNavigation === "servers" && (
             <>
               <MetricsGrid metrics={metrics} />
+              {liveMode && runtimeList.length === 0 && (
+                <EmptyState
+                  title="还没有可用的 frpc 运行时"
+                  description="先下载官方版本或导入本机 frpc，才能验证配置并启动连接。"
+                  actionLabel="获取官方 frpc"
+                  onAction={() => {
+                    setShowOfficialReleases(true);
+                  }}
+                  secondaryLabel="导入本机 frpc"
+                  onSecondaryAction={() => setShowImportRuntime(true)}
+                />
+              )}
               {renderWorkspaceFeedback()}
               <ServerSection
-                profiles={profiles}
+                profiles={filteredProfiles}
                 busyProfileId={busyProfileId}
                 onSelect={setSelectedProfile}
                 onToggleConnection={toggleConnection}
@@ -1572,6 +1672,7 @@ function App() {
                     <span>超过天数的磁盘日志会被清理</span>
                   </div>
                   <input
+                    className="settings-number"
                     type="number"
                     min={1}
                     max={365}
@@ -1593,6 +1694,7 @@ function App() {
                     <span>超过后按日期分片轮转</span>
                   </div>
                   <input
+                    className="settings-number"
                     type="number"
                     min={1}
                     max={512}
@@ -1614,6 +1716,7 @@ function App() {
                     <span>超出数量的旧日志自动删除</span>
                   </div>
                   <input
+                    className="settings-number"
                     type="number"
                     min={1}
                     max={50}
@@ -1629,6 +1732,26 @@ function App() {
                     }
                   />
                 </label>
+                <div className="settings-row">
+                  <div>
+                    <strong>数据目录</strong>
+                    <span>配置、运行时、日志与备份所在位置</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={!liveMode}
+                    onClick={() => {
+                      void openAppDataDir().catch((error) => {
+                        setActionError(
+                          error instanceof Error ? error.message : String(error),
+                        );
+                      });
+                    }}
+                  >
+                    打开文件夹
+                  </button>
+                </div>
                 <label className="settings-row">
                   <div>
                     <strong>界面语言</strong>
@@ -1717,6 +1840,15 @@ function App() {
                     tunnelEditor.proxy.options.customDomains,
                   )
                     ? (tunnelEditor.proxy.options.customDomains as unknown[]).filter(
+                        (item): item is string => typeof item === "string",
+                      )
+                    : undefined,
+                  subdomain:
+                    typeof tunnelEditor.proxy.options.subdomain === "string"
+                      ? tunnelEditor.proxy.options.subdomain
+                      : undefined,
+                  locations: Array.isArray(tunnelEditor.proxy.options.locations)
+                    ? (tunnelEditor.proxy.options.locations as unknown[]).filter(
                         (item): item is string => typeof item === "string",
                       )
                     : undefined,

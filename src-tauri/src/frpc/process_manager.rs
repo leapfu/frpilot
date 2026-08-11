@@ -10,7 +10,9 @@ use tauri::{AppHandle, Emitter};
 
 use crate::domain::connection::{
     ConnectionSnapshot, ConnectionStateChangedEvent, LogLineEvent, ProcessState,
+    TunnelRuntimeState,
 };
+use crate::frpc::health_checker;
 use crate::domain::settings::LogSettings;
 use crate::error::{AppError, AppResult};
 use crate::frpc::log_writer;
@@ -38,6 +40,7 @@ struct LaunchSpec {
     config_path: PathBuf,
     work_dir: PathBuf,
     reconnect_enabled: bool,
+    server_endpoint: String,
 }
 
 struct ManagedProcess {
@@ -52,6 +55,8 @@ struct ManagedProcess {
     consecutive_crashes: u32,
     permanent_failure: bool,
     cancel_reconnect: bool,
+    tunnel_states: HashMap<String, String>,
+    health_failures: u32,
 }
 
 impl ProcessRegistry {
@@ -96,6 +101,7 @@ impl ProcessRegistry {
                 runtime_version: None,
                 started_at: None,
                 last_error: None,
+                tunnel_states: Vec::new(),
             },
         }
     }
@@ -135,6 +141,7 @@ impl ProcessRegistry {
         config_path: &Path,
         work_dir: &Path,
         reconnect_enabled: bool,
+        server_endpoint: &str,
     ) -> AppResult<ConnectionSnapshot> {
         {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -153,6 +160,7 @@ impl ProcessRegistry {
             config_path: config_path.to_path_buf(),
             work_dir: work_dir.to_path_buf(),
             reconnect_enabled,
+            server_endpoint: server_endpoint.trim().to_string(),
         };
 
         self.spawn_process(app, profile_id, launch, 0, 0)
@@ -170,6 +178,7 @@ impl ProcessRegistry {
                     runtime_version: None,
                     started_at: None,
                     last_error: None,
+                    tunnel_states: Vec::new(),
                 });
             };
             process.cancel_reconnect = true;
@@ -217,6 +226,7 @@ impl ProcessRegistry {
             runtime_version: None,
             started_at: None,
             last_error: None,
+            tunnel_states: Vec::new(),
         };
         emit_state(app, &snapshot);
         self.push_log(
@@ -262,6 +272,7 @@ impl ProcessRegistry {
             runtime_version: Some(launch.runtime_version.clone()),
             started_at: Some(now_rfc3339()),
             last_error: None,
+            tunnel_states: Vec::new(),
         };
         emit_state(app, &starting);
 
@@ -304,6 +315,8 @@ impl ProcessRegistry {
                     consecutive_crashes,
                     permanent_failure: false,
                     cancel_reconnect: false,
+                    tunnel_states: HashMap::new(),
+                    health_failures: 0,
                 },
             );
         }
@@ -334,6 +347,13 @@ impl ProcessRegistry {
             registry.watch_exit(&watcher_app, &watcher_profile);
         });
 
+        let health_registry = Arc::clone(self);
+        let health_app = app.clone();
+        let health_profile = profile_id.to_string();
+        thread::spawn(move || {
+            health_registry.watch_health(&health_app, &health_profile);
+        });
+
         let snapshot = ConnectionSnapshot {
             profile_id: profile_id.to_string(),
             state: ProcessState::Running,
@@ -342,6 +362,7 @@ impl ProcessRegistry {
             runtime_version: Some(launch.runtime_version),
             started_at: Some(started_at_rfc3339),
             last_error: None,
+            tunnel_states: Vec::new(),
         };
         emit_state(app, &snapshot);
 
@@ -573,6 +594,7 @@ impl ProcessRegistry {
                                 runtime_version: None,
                                 started_at: None,
                                 last_error: None,
+                                tunnel_states: Vec::new(),
                             },
                         );
                     }
@@ -672,25 +694,91 @@ impl ProcessRegistry {
             );
         }
 
-        if is_permanent_failure_message(&event.message) {
+        let mut state_changed = false;
+        {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
             if let Some(process) = guard.get_mut(&event.profile_id) {
-                process.permanent_failure = true;
-                process.cancel_reconnect = true;
-                process.state = ProcessState::Failed;
-                process.last_error = Some(event.message.clone());
-                if let Some(mut child) = process.child.take() {
-                    let _ = child.kill();
+                let before = process.tunnel_states.clone();
+                apply_tunnel_state_from_log(process, &event.message);
+                if process.tunnel_states != before {
+                    state_changed = true;
                 }
-                let snapshot = process.to_snapshot();
-                drop(guard);
-                emit_state(app, &snapshot);
+                if is_permanent_failure_message(&event.message) {
+                    process.permanent_failure = true;
+                    process.cancel_reconnect = true;
+                    process.state = ProcessState::Failed;
+                    process.last_error = Some(event.message.clone());
+                    if let Some(mut child) = process.child.take() {
+                        let _ = child.kill();
+                    }
+                    state_changed = true;
+                }
+                if state_changed {
+                    let snapshot = process.to_snapshot();
+                    drop(guard);
+                    emit_state(app, &snapshot);
+                }
             }
         }
 
         let _ = app.emit("connection://log", event);
     }
+
+    fn watch_health(self: &Arc<Self>, app: &AppHandle, profile_id: &str) {
+        // Grace period after start / wake so brief network flaps do not thrash.
+        thread::sleep(Duration::from_secs(45));
+        loop {
+            thread::sleep(Duration::from_secs(30));
+            let action = {
+                let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+                let Some(process) = guard.get_mut(profile_id) else {
+                    return;
+                };
+                if !matches!(process.state, ProcessState::Running) {
+                    if matches!(
+                        process.state,
+                        ProcessState::Stopped | ProcessState::Failed | ProcessState::Stopping
+                    ) {
+                        return;
+                    }
+                    continue;
+                }
+                if process.launch.server_endpoint.is_empty() || !process.launch.reconnect_enabled {
+                    continue;
+                }
+                if health_checker::frps_reachable(&process.launch.server_endpoint) {
+                    process.health_failures = 0;
+                    None
+                } else {
+                    process.health_failures = process.health_failures.saturating_add(1);
+                    if process.health_failures >= 2 {
+                        process.health_failures = 0;
+                        process.child.take()
+                    } else {
+                        None
+                    }
+                }
+            };
+
+            if let Some(mut child) = action {
+                self.push_log(
+                    app,
+                    LogLineEvent {
+                        profile_id: profile_id.to_string(),
+                        stream: "system".into(),
+                        level: "WARN".into(),
+                        message: "frps unreachable; restarting frpc for recovery".into(),
+                        timestamp: now_rfc3339(),
+                    },
+                );
+                let _ = child.kill();
+                let _ = child.wait();
+                // watch_exit will observe the exit and reconnect.
+            }
+        }
+    }
 }
+
 
 struct ReconnectDecision {
     launch: LaunchSpec,
@@ -703,6 +791,15 @@ struct ReconnectDecision {
 
 impl ManagedProcess {
     fn to_snapshot(&self) -> ConnectionSnapshot {
+        let mut tunnel_states: Vec<TunnelRuntimeState> = self
+            .tunnel_states
+            .iter()
+            .map(|(name, state)| TunnelRuntimeState {
+                name: name.clone(),
+                state: state.clone(),
+            })
+            .collect();
+        tunnel_states.sort_by(|left, right| left.name.cmp(&right.name));
         ConnectionSnapshot {
             profile_id: self.profile_id.clone(),
             state: self.state.clone(),
@@ -711,6 +808,7 @@ impl ManagedProcess {
             runtime_version: Some(self.launch.runtime_version.clone()),
             started_at: Some(self.started_at_rfc3339.clone()),
             last_error: self.last_error.clone(),
+            tunnel_states,
         }
     }
 }
@@ -753,7 +851,7 @@ fn emit_state(app: &AppHandle, snapshot: &ConnectionSnapshot) {
             snapshot: snapshot.clone(),
         },
     );
-    crate::desktop::refresh_tray_tooltip(app);
+    crate::desktop::refresh_tray(app);
     crate::desktop::notify_connection_change(app, snapshot);
 }
 
@@ -766,6 +864,40 @@ fn infer_level(message: &str) -> String {
     } else {
         "INFO".into()
     }
+}
+
+
+fn apply_tunnel_state_from_log(process: &mut ManagedProcess, message: &str) {
+    let lower = message.to_ascii_lowercase();
+    let Some(name) = extract_proxy_name(message) else {
+        return;
+    };
+    if lower.contains("start error")
+        || lower.contains("start proxy error")
+        || (lower.contains("proxy") && lower.contains("error") && lower.contains("failed"))
+    {
+        process.tunnel_states.insert(name, "error".into());
+    } else if lower.contains("start proxy success")
+        || lower.contains("proxy added")
+        || lower.contains("start success")
+    {
+        process.tunnel_states.insert(name, "online".into());
+    }
+}
+
+fn extract_proxy_name(message: &str) -> Option<String> {
+    let start = message.find('[')?;
+    let end = message[start + 1..].find(']')?;
+    let name = message[start + 1..start + 1 + end].trim();
+    if name.is_empty() || name.contains(' ') && name.len() > 64 {
+        return None;
+    }
+    // Ignore common non-proxy brackets
+    let lower = name.to_ascii_lowercase();
+    if lower == "frpc" || lower.starts_with("i ") || lower.contains('/') {
+        return None;
+    }
+    Some(name.to_string())
 }
 
 pub fn reconnect_delay(attempt: u32) -> Duration {

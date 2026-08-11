@@ -118,13 +118,21 @@ fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
             .map(|port| format!(":{port}"))
             .unwrap_or_else(|| "—".into())
     } else {
-        proxy
+        let custom = proxy
             .options
             .get("customDomains")
             .and_then(|value| value.as_array())
             .and_then(|items| items.first())
             .and_then(|value| value.as_str())
-            .map(|domain| domain.to_string())
+            .map(|domain| domain.to_string());
+        let subdomain = proxy
+            .options
+            .get("subdomain")
+            .and_then(|value| value.as_str())
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        custom
+            .or_else(|| subdomain.map(|value| format!("{value}.*")))
             .unwrap_or_else(|| "—".into())
     };
 

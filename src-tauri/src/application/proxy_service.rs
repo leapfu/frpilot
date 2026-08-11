@@ -23,7 +23,13 @@ pub fn create_proxy(db: &Database, request: CreateProxyRequest) -> AppResult<Pro
     validate_name(request.name.trim())?;
     validate_local_ip(request.local_ip.trim())?;
     validate_port(request.local_port, "localPort")?;
-    let options = build_options(&request.proxy_type, request.remote_port, request.custom_domains)?;
+    let options = build_options(
+        &request.proxy_type,
+        request.remote_port,
+        request.custom_domains,
+        request.subdomain,
+        request.locations,
+    )?;
 
     if proxy_repo::name_exists(db.connection(), &request.profile_id, request.name.trim(), None)?
     {
@@ -92,6 +98,8 @@ pub fn update_proxy(
         proxy.options.clone(),
         request.remote_port,
         request.custom_domains,
+        request.subdomain,
+        request.locations,
     )?;
     proxy.updated_at = now_rfc3339();
     proxy_repo::update(db.connection(), &proxy)?;
@@ -112,6 +120,8 @@ pub fn create_tcp_proxy(
             local_port: request.local_port,
             remote_port: Some(request.remote_port),
             custom_domains: None,
+            subdomain: None,
+            locations: None,
             enabled: request.enabled,
         },
     )
@@ -131,6 +141,8 @@ pub fn update_tcp_proxy(
             local_port: request.local_port,
             remote_port: request.remote_port,
             custom_domains: None,
+            subdomain: None,
+            locations: None,
             enabled: request.enabled,
         },
     )
@@ -145,6 +157,8 @@ fn build_options(
     proxy_type: &ProxyType,
     remote_port: Option<u16>,
     custom_domains: Option<Vec<String>>,
+    subdomain: Option<String>,
+    locations: Option<Vec<String>>,
 ) -> AppResult<serde_json::Value> {
     if proxy_type.requires_remote_port() {
         let remote_port = remote_port.ok_or_else(|| {
@@ -154,10 +168,13 @@ fn build_options(
         return Ok(serde_json::to_value(PortOptions { remote_port })?);
     }
 
-    let domains = normalize_domains(custom_domains.unwrap_or_default())?;
-    Ok(serde_json::to_value(DomainOptions {
-        custom_domains: domains,
-    })?)
+    let options = DomainOptions {
+        custom_domains: normalize_domain_list(custom_domains.unwrap_or_default()),
+        subdomain: normalize_optional_text(subdomain),
+        locations: normalize_optional_list(locations),
+    };
+    ensure_http_routing(&options)?;
+    Ok(serde_json::to_value(options)?)
 }
 
 fn merge_options(
@@ -165,6 +182,8 @@ fn merge_options(
     current: serde_json::Value,
     remote_port: Option<u16>,
     custom_domains: Option<Vec<String>>,
+    subdomain: Option<String>,
+    locations: Option<Vec<String>>,
 ) -> AppResult<serde_json::Value> {
     if proxy_type.requires_remote_port() {
         let mut options: PortOptions = serde_json::from_value(current)?;
@@ -175,25 +194,59 @@ fn merge_options(
         return Ok(serde_json::to_value(options)?);
     }
 
-    let mut options: DomainOptions = serde_json::from_value(current)?;
+    let mut options: DomainOptions = serde_json::from_value(current).unwrap_or(DomainOptions {
+        custom_domains: Vec::new(),
+        subdomain: None,
+        locations: None,
+    });
     if let Some(custom_domains) = custom_domains {
-        options.custom_domains = normalize_domains(custom_domains)?;
+        options.custom_domains = normalize_domain_list(custom_domains);
     }
+    if let Some(subdomain) = subdomain {
+        options.subdomain = normalize_optional_text(Some(subdomain));
+    }
+    if let Some(locations) = locations {
+        options.locations = normalize_optional_list(Some(locations));
+    }
+    ensure_http_routing(&options)?;
     Ok(serde_json::to_value(options)?)
 }
 
-fn normalize_domains(domains: Vec<String>) -> AppResult<Vec<String>> {
-    let cleaned = domains
+fn ensure_http_routing(options: &DomainOptions) -> AppResult<()> {
+    let has_domains = !options.custom_domains.is_empty();
+    let has_subdomain = options
+        .subdomain
+        .as_ref()
+        .is_some_and(|value| !value.is_empty());
+    if !has_domains && !has_subdomain {
+        return Err(AppError::Validation(
+            "HTTP/HTTPS proxies require customDomains or subdomain".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_domain_list(domains: Vec<String>) -> Vec<String> {
+    domains
         .into_iter()
         .map(|domain| domain.trim().to_string())
         .filter(|domain| !domain.is_empty())
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+fn normalize_optional_text(value: Option<String>) -> Option<String> {
+    value
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+}
+
+fn normalize_optional_list(values: Option<Vec<String>>) -> Option<Vec<String>> {
+    let cleaned = normalize_domain_list(values.unwrap_or_default());
     if cleaned.is_empty() {
-        return Err(AppError::Validation(
-            "customDomains must include at least one domain".into(),
-        ));
+        None
+    } else {
+        Some(cleaned)
     }
-    Ok(cleaned)
 }
 
 fn ensure_profile_exists(db: &Database, profile_id: &str) -> AppResult<()> {
@@ -314,6 +367,8 @@ mod tests {
                 local_port: 8080,
                 remote_port: None,
                 custom_domains: Some(vec!["app.example.com".into()]),
+                subdomain: None,
+                locations: None,
                 enabled: true,
             },
         )

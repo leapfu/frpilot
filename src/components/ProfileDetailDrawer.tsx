@@ -301,7 +301,14 @@ export function ProfileDetailDrawer({
               onClick={() => onEditTunnel(proxy)}
             >
               <span
-                className={`tunnel-state tunnel-${proxy.enabled ? "online" : "offline"}`}
+                className={`tunnel-state tunnel-${
+                  profile.tunnels.find((item) => item.id === proxy.id)?.state ??
+                  (profile.state === "running" && proxy.enabled
+                    ? "online"
+                    : profile.state === "failed"
+                      ? "error"
+                      : "offline")
+                }`}
               />
               <div>
                 <strong>{proxy.name}</strong>

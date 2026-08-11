@@ -22,6 +22,13 @@ impl ProcessState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TunnelRuntimeState {
+    pub name: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectionSnapshot {
     pub profile_id: String,
     pub state: ProcessState,
@@ -30,6 +37,8 @@ pub struct ConnectionSnapshot {
     pub runtime_version: Option<String>,
     pub started_at: Option<String>,
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub tunnel_states: Vec<TunnelRuntimeState>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

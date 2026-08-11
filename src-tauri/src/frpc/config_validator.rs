@@ -1,7 +1,11 @@
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::error::{AppError, AppResult};
+
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone)]
 pub struct VerifyOutput {
@@ -24,12 +28,41 @@ pub fn verify_config(runtime_path: &Path, config_path: &Path) -> AppResult<Verif
         )));
     }
 
-    let output = Command::new(runtime_path)
+    let mut child = Command::new(runtime_path)
         .arg("verify")
         .arg("-c")
         .arg(config_path)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| AppError::Internal(format!("failed to execute frpc verify: {error}")))?;
+
+    let deadline = Instant::now() + VERIFY_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(AppError::Internal(format!(
+                    "frpc verify timed out after {}s",
+                    VERIFY_TIMEOUT.as_secs()
+                )));
+            }
+            Err(error) => {
+                return Err(AppError::Internal(format!(
+                    "failed to wait for frpc verify: {error}"
+                )));
+            }
+        }
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|error| AppError::Internal(format!("failed to read frpc verify output: {error}")))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();

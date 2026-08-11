@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::application::runtime_service;
@@ -43,6 +44,25 @@ pub fn list_profile_summaries(
         if let Some(version) = connection.runtime_version {
             summary.runtime_version = version;
         }
+
+        let known: HashMap<&str, &str> = connection
+            .tunnel_states
+            .iter()
+            .map(|item| (item.name.as_str(), item.state.as_str()))
+            .collect();
+        for tunnel in &mut summary.tunnels {
+            if let Some(state) = known.get(tunnel.name.as_str()) {
+                tunnel.state = (*state).to_string();
+                continue;
+            }
+            tunnel.state = match connection.state {
+                ProcessState::Running => "online".into(),
+                ProcessState::Failed => "error".into(),
+                ProcessState::Starting | ProcessState::Reconnecting => "offline".into(),
+                ProcessState::Stopping | ProcessState::Stopped => "offline".into(),
+            };
+        }
+
         summaries.push(summary);
     }
 

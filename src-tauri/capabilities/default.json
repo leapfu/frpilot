@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "opener:default",
+    "opener:allow-open-path",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",

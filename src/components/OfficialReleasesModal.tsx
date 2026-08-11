@@ -21,6 +21,7 @@ export function OfficialReleasesModal({
   const [catalog, setCatalog] = useState<OfficialCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyVersion, setBusyVersion] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function loadCatalog() {
@@ -43,14 +44,18 @@ export function OfficialReleasesModal({
   async function handleDownload(release: OfficialRelease) {
     setBusyVersion(release.version);
     setError(null);
+    setProgress(`正在下载 v${release.version}…`);
     try {
+      setProgress(`正在校验并安装 v${release.version}…`);
       await downloadOfficialRuntime(release.version);
+      setProgress(`v${release.version} 已安装`);
       await onInstalled();
       await loadCatalog();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyVersion(null);
+      setProgress(null);
     }
   }
 
@@ -100,6 +105,11 @@ export function OfficialReleasesModal({
         </div>
 
         {error && <p className="form-error">{error}</p>}
+        {progress && (
+          <p className="form-hint" role="status">
+            {progress}
+          </p>
+        )}
 
         {loading && !catalog ? (
           <div className="empty-state">

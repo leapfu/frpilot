@@ -1,6 +1,7 @@
 pub mod config_generator;
 pub mod config_import;
 pub mod config_validator;
+pub mod health_checker;
 pub mod log_writer;
 pub mod orphan;
 pub mod process_manager;

@@ -23,6 +23,29 @@ import type {
   ServerProfileSummary,
 } from "../types/domain";
 
+function tunnelStateFromSnapshot(
+  snapshot: ConnectionSnapshot,
+  tunnelName: string,
+  fallback: ServerProfileSummary["tunnels"][number]["state"],
+): ServerProfileSummary["tunnels"][number]["state"] {
+  const known = snapshot.tunnelStates?.find((item) => item.name === tunnelName);
+  if (known?.state === "online" || known?.state === "offline" || known?.state === "error") {
+    return known.state;
+  }
+  if (snapshot.state === "running") {
+    return "online";
+  }
+  if (snapshot.state === "failed") {
+    return "error";
+  }
+  if (snapshot.state === "stopped" || snapshot.state === "stopping") {
+    return "offline";
+  }
+  return fallback === "online" || fallback === "offline" || fallback === "error"
+    ? fallback
+    : "offline";
+}
+
 export function applyConnectionSnapshot(
   profiles: ServerProfileSummary[],
   snapshot: ConnectionSnapshot,
@@ -37,6 +60,10 @@ export function applyConnectionSnapshot(
       lastError: snapshot.lastError ?? undefined,
       uptime: snapshot.startedAt ?? undefined,
       runtimeVersion: snapshot.runtimeVersion ?? profile.runtimeVersion,
+      tunnels: profile.tunnels.map((tunnel) => ({
+        ...tunnel,
+        state: tunnelStateFromSnapshot(snapshot, tunnel.name, tunnel.state),
+      })),
     };
   });
 }

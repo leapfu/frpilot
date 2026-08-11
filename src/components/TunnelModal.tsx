@@ -10,6 +10,8 @@ export interface TunnelFormInput {
   localPort: number;
   remotePort?: number;
   customDomains?: string[];
+  subdomain?: string;
+  locations?: string[];
   enabled: boolean;
 }
 
@@ -48,6 +50,10 @@ export function TunnelModal({
   const [customDomains, setCustomDomains] = useState(
     (initial?.customDomains ?? []).join(", "),
   );
+  const [subdomain, setSubdomain] = useState(initial?.subdomain ?? "");
+  const [locations, setLocations] = useState(
+    (initial?.locations ?? []).join(", "),
+  );
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [profileId, setProfileId] = useState(
     initialProfileId ?? profiles?.[0]?.id ?? "",
@@ -63,6 +69,8 @@ export function TunnelModal({
     setLocalPort(String(initial?.localPort ?? 22));
     setRemotePort(String(initial?.remotePort ?? 6000));
     setCustomDomains((initial?.customDomains ?? []).join(", "));
+    setSubdomain(initial?.subdomain ?? "");
+    setLocations((initial?.locations ?? []).join(", "));
     setEnabled(initial?.enabled ?? true);
     setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
     setConfirmDelete(false);
@@ -95,6 +103,13 @@ export function TunnelModal({
       .split(/[,\n]/)
       .map((item) => item.trim())
       .filter(Boolean);
+    const locationList = locations
+      .split(/[,\n]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (needsDomains && domains.length === 0 && !subdomain.trim()) {
+      return;
+    }
     await onSubmit({
       name: name.trim(),
       type: proxyType,
@@ -102,6 +117,8 @@ export function TunnelModal({
       localPort: Number(localPort),
       remotePort: needsRemotePort ? Number(remotePort) : undefined,
       customDomains: needsDomains ? domains : undefined,
+      subdomain: needsDomains ? subdomain.trim() || undefined : undefined,
+      locations: needsDomains ? locationList : undefined,
       enabled,
       profileId: mode === "create" ? profileId : undefined,
     });
@@ -232,15 +249,35 @@ export function TunnelModal({
             </label>
           )}
           {needsDomains && (
-            <label>
-              <span>自定义域名</span>
-              <input
-                required
-                value={customDomains}
-                onChange={(event) => setCustomDomains(event.target.value)}
-                placeholder="app.example.com, www.example.com"
-              />
-            </label>
+            <>
+              <label>
+                <span>自定义域名</span>
+                <input
+                  value={customDomains}
+                  onChange={(event) => setCustomDomains(event.target.value)}
+                  placeholder="app.example.com, www.example.com"
+                />
+              </label>
+              <label>
+                <span>子域名</span>
+                <input
+                  value={subdomain}
+                  onChange={(event) => setSubdomain(event.target.value)}
+                  placeholder="web（与自定义域名二选一或同时填写）"
+                />
+              </label>
+              <label className="full-span">
+                <span>路径 locations（可选）</span>
+                <input
+                  value={locations}
+                  onChange={(event) => setLocations(event.target.value)}
+                  placeholder="/api, /admin"
+                />
+              </label>
+              <p className="form-hint full-span">
+                HTTP/HTTPS 需至少填写自定义域名或子域名之一。
+              </p>
+            </>
           )}
           <label className="checkbox-row">
             <input

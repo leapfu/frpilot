@@ -33,7 +33,7 @@ impl ProxyType {
         matches!(self, Self::Tcp | Self::Udp)
     }
 
-    pub fn requires_custom_domains(&self) -> bool {
+    pub fn requires_http_routing(&self) -> bool {
         matches!(self, Self::Http | Self::Https)
     }
 }
@@ -47,7 +47,12 @@ pub struct PortOptions {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DomainOptions {
+    #[serde(default)]
     pub custom_domains: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subdomain: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locations: Option<Vec<String>>,
 }
 
 #[allow(dead_code)]
@@ -87,7 +92,12 @@ pub struct CreateProxyRequest {
     pub local_ip: String,
     pub local_port: u16,
     pub remote_port: Option<u16>,
+    #[serde(default)]
     pub custom_domains: Option<Vec<String>>,
+    #[serde(default)]
+    pub subdomain: Option<String>,
+    #[serde(default)]
+    pub locations: Option<Vec<String>>,
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
@@ -100,6 +110,8 @@ pub struct UpdateProxyRequest {
     pub local_port: Option<u16>,
     pub remote_port: Option<u16>,
     pub custom_domains: Option<Vec<String>>,
+    pub subdomain: Option<String>,
+    pub locations: Option<Vec<String>>,
     pub enabled: Option<bool>,
 }
 

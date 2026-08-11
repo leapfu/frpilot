@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Server,
 } from "lucide-react";
+import { formatUptime } from "../lib/format";
 import type { ServerProfileSummary } from "../types/domain";
 import { StatusPill } from "./StatusPill";
 
@@ -70,8 +71,8 @@ export function ServerCard({
         {isRunning && profile.uptime && (
           <span>
             <Clock3 size={14} />
-            <strong>{profile.uptime}</strong>
-            <small>启动时间</small>
+            <strong>{formatUptime(profile.uptime) ?? profile.uptime}</strong>
+            <small>已运行</small>
           </span>
         )}
         {isRunning && profile.latency !== undefined && (

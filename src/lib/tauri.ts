@@ -375,3 +375,8 @@ export async function quitApplication(): Promise<void> {
   return invoke<void>("quit_application");
 }
 
+export async function openAppDataDir(): Promise<void> {
+  requireTauri();
+  return invoke<void>("open_app_data_dir");
+}
+
