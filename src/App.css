@@ -260,50 +260,12 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .brand-mark {
-  position: relative;
+  flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border: 1px solid rgba(91, 220, 184, 0.34);
   border-radius: 10px;
-  background: rgba(12, 159, 121, 0.12);
+  object-fit: cover;
 }
-
-.brand-mark::before,
-.brand-mark::after {
-  position: absolute;
-  content: "";
-  height: 1px;
-  background: var(--green-bright);
-  transform-origin: left center;
-}
-
-.brand-mark::before {
-  top: 11px;
-  left: 9px;
-  width: 17px;
-  transform: rotate(29deg);
-}
-
-.brand-mark::after {
-  top: 21px;
-  left: 8px;
-  width: 18px;
-  transform: rotate(-25deg);
-}
-
-.brand-node {
-  position: absolute;
-  z-index: 1;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--green-bright);
-  box-shadow: 0 0 9px rgba(103, 226, 189, 0.55);
-}
-
-.brand-node-a { left: 7px; top: 7px; }
-.brand-node-b { right: 6px; top: 14px; }
-.brand-node-c { left: 7px; bottom: 6px; }
 
 .main-nav {
   display: flex;

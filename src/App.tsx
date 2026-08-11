@@ -19,6 +19,7 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import "./App.css";
+import brandLogo from "../branding/frpc-desktop-logo.png";
 import { AddServerModal } from "./components/AddServerModal";
 import { ClosePromptModal } from "./components/ClosePromptModal";
 import {
@@ -1066,11 +1067,14 @@ function App() {
     <div className="app-shell">
       <aside className={`sidebar ${isSidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand-lockup">
-          <div className="brand-mark" aria-hidden="true">
-            <span className="brand-node brand-node-a" />
-            <span className="brand-node brand-node-b" />
-            <span className="brand-node brand-node-c" />
-          </div>
+          <img
+            className="brand-mark"
+            src={brandLogo}
+            alt=""
+            width={34}
+            height={34}
+            aria-hidden="true"
+          />
           <div>
             <strong>FRPC</strong>
             <span>DESKTOP</span>
