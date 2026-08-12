@@ -1,23 +1,19 @@
-# FRPC Desktop
+# Frpilot
 
 <p align="center">
-  <img src="branding/frpc-desktop-logo.png" alt="FRPC Desktop" width="128" height="128" />
+  <img src="branding/frpilot-logo.png" alt="Frpilot" width="128" height="128" />
 </p>
 
 <p align="center">
-  <img src="branding/frpc-desktop-wordmark.png" alt="FRPC Desktop wordmark" width="480" />
+  <strong>Frpilot</strong> — 跨平台极简 frpc 桌面控制中心<br />
+  Windows / macOS · Tauri 2 · React · TypeScript · Rust · MIT
 </p>
 
-<p align="center">
-  跨平台 <a href="https://github.com/fatedier/frp">frpc</a> 图形客户端 · Windows / macOS<br />
-  Tauri 2 · React · TypeScript · Rust · MIT
-</p>
-
-自备 frps，用桌面界面管理服务器、隧道和 frpc 版本——不用手写 TOML，也不用自己盯着命令行进程。
+用桌面界面管理服务器、隧道和 frpc 版本——不用手写 TOML，也不用自己盯着命令行进程。
 
 > **v0.2.0** 开发者预览。多服务器、多运行时、TCP/UDP/HTTP/HTTPS、官方下载、托盘与诊断已可用。安装包默认**未签名**；暂无 Linux 桌面构建。
 
-仓库：https://github.com/leapfu/frpc-desktop
+仓库：https://github.com/leapfu/frpilot
 
 ## 功能
 
@@ -53,8 +49,8 @@
 ### 开发运行
 
 ```bash
-git clone https://github.com/leapfu/frpc-desktop.git
-cd frpc-desktop
+git clone https://github.com/leapfu/frpilot.git
+cd frpilot
 npm install
 npm run tauri dev
 ```
@@ -94,7 +90,7 @@ npm run tauri build
 
 - 当前为**未签名**测试包；正式签名计划见 [版本路线](docs/roadmap.md) v0.5.0
 - macOS 可能提示无法验证开发者：在「隐私与安全性」中仍允许，或执行  
-  `xattr -dr com.apple.quarantine /path/to/FRPC\ Desktop.app`
+  `xattr -dr com.apple.quarantine /path/to/Frpilot.app`
 - Windows SmartScreen 可能拦截：仅在信任构建来源时选择「仍要运行」
 
 ## 数据与安全
@@ -103,12 +99,12 @@ npm run tauri build
 
 | 平台 | 路径 |
 | --- | --- |
-| macOS | `~/Library/Application Support/com.frpc.desktop/` |
-| Windows | `%APPDATA%\com.frpc.desktop\` |
+| macOS | `~/Library/Application Support/com.frpilot.app/` |
+| Windows | `%APPDATA%\com.frpilot.app\` |
 
 ```text
-com.frpc.desktop/
-├── frpc-desktop.db       # SQLite 业务库
+com.frpilot.app/
+├── frpilot.db            # SQLite 业务库
 ├── settings.json         # 主题、关闭行为、开机启动等
 ├── runtimes/             # frpc 二进制
 ├── profiles/<id>/        # 每台服务器的工作目录与 frpc.toml
@@ -135,8 +131,8 @@ com.frpc.desktop/
 ## 项目结构
 
 ```text
-frpc/
-├── branding/               # Logo 与字标
+frpilot/
+├── branding/               # Logo
 ├── src/                    # React 前端
 │   ├── components/
 │   ├── lib/

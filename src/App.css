@@ -248,7 +248,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .brand-lockup strong {
   font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.02em;
 }
 
 .brand-lockup > div:last-child span {
@@ -256,7 +256,8 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--sidebar-muted);
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.08em;
+  text-transform: none;
 }
 
 .brand-mark {

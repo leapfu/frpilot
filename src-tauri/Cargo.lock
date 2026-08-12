@@ -1286,7 +1286,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "frpc-desktop"
+name = "frpilot"
 version = "0.2.0"
 dependencies = [
  "chrono",

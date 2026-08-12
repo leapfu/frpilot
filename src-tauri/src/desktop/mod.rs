@@ -220,7 +220,7 @@ fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>
 
 fn tray_tooltip(app: &AppHandle) -> String {
     let Some(state) = app.try_state::<AppState>() else {
-        return "FRPC Desktop".into();
+        return "Frpilot".into();
     };
     let snapshots = state.processes.snapshots();
     let running = snapshots
@@ -232,8 +232,8 @@ fn tray_tooltip(app: &AppHandle) -> String {
         .filter(|item| matches!(item.state, ProcessState::Failed))
         .count();
     if failed > 0 {
-        format!("FRPC Desktop · {running} 已连接 · {failed} 异常")
+        format!("Frpilot · {running} 已连接 · {failed} 异常")
     } else {
-        format!("FRPC Desktop · {running} 已连接")
+        format!("Frpilot · {running} 已连接")
     }
 }

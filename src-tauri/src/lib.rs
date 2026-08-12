@@ -33,7 +33,7 @@ struct AppInfo {
 #[tauri::command]
 fn get_app_info() -> AppInfo {
     AppInfo {
-        app_name: "FRPC Desktop",
+        app_name: "Frpilot",
         app_version: env!("CARGO_PKG_VERSION"),
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
@@ -95,7 +95,7 @@ pub fn run() {
             let app_data_dir = open_app_data(app).map_err(|error| {
                 Box::<dyn std::error::Error>::from(error.to_string())
             })?;
-            let database = Database::open(&app_data_dir.join("frpc-desktop.db")).map_err(
+            let database = Database::open(&app_data_dir.join("frpilot.db")).map_err(
                 |error| Box::<dyn std::error::Error>::from(error.to_string()),
             )?;
             let _ = application::runtime_service::backfill_runtime_sizes(&database);
@@ -246,5 +246,5 @@ pub fn run() {
             commands::connection::recent_logs,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running FRPC Desktop");
+        .expect("error while running Frpilot");
 }

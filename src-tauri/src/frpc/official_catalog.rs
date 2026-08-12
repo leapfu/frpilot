@@ -4,7 +4,7 @@ use crate::error::{AppError, AppResult};
 use crate::frpc::platform::{detect_host_target, HostTarget};
 
 const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/fatedier/frp/releases?per_page=30";
-const USER_AGENT: &str = concat!("frpc-desktop/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("frpilot/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

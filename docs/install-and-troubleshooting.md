@@ -4,7 +4,7 @@
 - 更新日期：2026-08-11
 - 受众：本机试用者与开发者
 
-本文说明如何安装 FRPC Desktop、数据保存在哪里、如何迁移/卸载，以及常见连接问题怎么查。
+本文说明如何安装 Frpilot、数据保存在哪里、如何迁移/卸载，以及常见连接问题怎么查。
 
 ## 1. 安装
 
@@ -52,16 +52,16 @@ npm run tauri build
 
 | 平台 | 路径 |
 | --- | --- |
-| macOS | `~/Library/Application Support/com.frpc.desktop/` |
-| Windows | `%APPDATA%\com.frpc.desktop\` |
+| macOS | `~/Library/Application Support/com.frpilot.app/` |
+| Windows | `%APPDATA%\com.frpilot.app\` |
 
 应用内也可：**设置 → 打开文件夹**。
 
 ### 2.2 目录结构
 
 ```text
-com.frpc.desktop/
-├── frpc-desktop.db       # 服务器、隧道、运行时元数据（SQLite）
+com.frpilot.app/
+├── frpilot.db       # 服务器、隧道、运行时元数据（SQLite）
 ├── settings.json         # 主题、关闭行为、开机启动、日志策略等
 ├── runtimes/             # 已下载/导入的 frpc 二进制
 ├── profiles/<id>/
@@ -75,7 +75,7 @@ com.frpc.desktop/
 
 ### 2.3 迁移到另一台同系统机器
 
-1. 完全退出 FRPC Desktop（托盘菜单退出，而不只是关窗口）。
+1. 完全退出 Frpilot（托盘菜单退出，而不只是关窗口）。
 2. 复制整个数据目录到目标机相同路径。
 3. **重新填写各服务器 Token**（凭据库条目通常不会随文件夹一起带走；迁移后编辑服务器并保存 Token）。
 4. 启动应用，在运行时页确认二进制仍可执行；若平台/架构不同，需重新下载或导入。
@@ -87,7 +87,7 @@ com.frpc.desktop/
 
 | 内容 | 做法 |
 | --- | --- |
-| 业务配置 | 复制 `frpc-desktop.db` + `settings.json`，或使用应用内脱敏导出 |
+| 业务配置 | 复制 `frpilot.db` + `settings.json`，或使用应用内脱敏导出 |
 | 单机配置回滚 | 服务器详情中的配置备份 / 恢复 |
 | Token | 自行安全保管；**不要**把明文 Token 写进公开仓库或工单 |
 | 日志 | 一般不必备份；排障时可打包 `logs/` |
@@ -97,7 +97,7 @@ com.frpc.desktop/
 1. 退出应用（停止全部连接后从托盘退出）。
 2. 卸载应用程序本身。
 3. 如需清除全部本地数据：删除上述数据目录。
-4. 可选：在系统凭据管理中删除 `frpc-desktop` / `frps-token` 相关条目。
+4. 可选：在系统凭据管理中删除 `com.frpilot.app` / `frps-token` 相关条目。
 
 仅删除应用、保留数据目录，再次安装后通常可恢复服务器与隧道列表（Token 仍取决于凭据库是否还在）。
 

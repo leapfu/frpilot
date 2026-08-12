@@ -165,7 +165,7 @@ pub fn schedule_auto_start_profiles(
                 std::thread::sleep(due - elapsed);
             }
 
-            let Ok(db) = Database::open(&app_data_dir.join("frpc-desktop.db")) else {
+            let Ok(db) = Database::open(&app_data_dir.join("frpilot.db")) else {
                 continue;
             };
             let _ = start_profile(

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FRPC Desktop",
+  "productName": "Frpilot",
   "version": "0.2.0",
-  "identifier": "com.frpc.desktop",
+  "identifier": "com.frpilot.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FRPC Desktop",
+        "title": "Frpilot",
         "width": 1220,
         "height": 780,
         "minWidth": 980,

@@ -1,4 +1,4 @@
-# FRPC Desktop 版本路线
+# Frpilot 版本路线
 
 - 状态：Living
 - 更新日期：2026-08-11

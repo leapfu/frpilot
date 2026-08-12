@@ -21,7 +21,7 @@ use crate::infrastructure::time::now_rfc3339;
 
 const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/fatedier/frp/releases?per_page=30";
 const GITHUB_DOWNLOAD_PREFIX: &str = "https://github.com/fatedier/frp/releases/download/";
-const USER_AGENT: &str = "frpc-desktop/0.2.0";
+const USER_AGENT: &str = concat!("frpilot/", env!("CARGO_PKG_VERSION"));
 const RECOMMENDED_VERSION: &str = "0.70.1";
 
 #[derive(Debug, Deserialize)]

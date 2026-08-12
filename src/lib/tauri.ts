@@ -48,7 +48,7 @@ function requireTauri() {
 export async function getAppInfo(): Promise<AppInfo> {
   if (!isTauri()) {
     return {
-      appName: "FRPC Desktop",
+      appName: "Frpilot",
       appVersion: "0.1.0",
       platform: "Browser preview",
       architecture: "web",

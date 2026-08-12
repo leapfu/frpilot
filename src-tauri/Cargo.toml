@@ -1,12 +1,12 @@
 [package]
-name = "frpc-desktop"
+name = "frpilot"
 version = "0.2.0"
-description = "A cross-platform desktop client for frpc"
-authors = ["FRPC Desktop contributors"]
+description = "Frpilot — 跨平台极简 frpc 桌面控制中心"
+authors = ["Frpilot contributors"]
 edition = "2021"
 
 [lib]
-name = "frpc_desktop_lib"
+name = "frpilot_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

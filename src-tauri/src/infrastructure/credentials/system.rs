@@ -4,7 +4,7 @@ use crate::domain::secret::SecretString;
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::credentials::CredentialStore;
 
-const SERVICE_NAME: &str = "com.frpc.desktop";
+const SERVICE_NAME: &str = "com.frpilot.app";
 
 pub struct SystemCredentialStore;
 

@@ -19,7 +19,7 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import "./App.css";
-import brandLogo from "../branding/frpc-desktop-logo.png";
+import brandLogo from "../branding/frpilot-logo.png";
 import { AddServerModal } from "./components/AddServerModal";
 import { ClosePromptModal } from "./components/ClosePromptModal";
 import {
@@ -203,7 +203,7 @@ function App() {
     },
   });
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    appName: "FRPC Desktop",
+    appName: "Frpilot",
     appVersion: "0.1.0",
     platform: "正在检测",
     architecture: "—",
@@ -1076,8 +1076,8 @@ function App() {
             aria-hidden="true"
           />
           <div>
-            <strong>FRPC</strong>
-            <span>DESKTOP</span>
+            <strong>Frpilot</strong>
+            <span>控制中心</span>
           </div>
         </div>
 
@@ -1571,7 +1571,7 @@ function App() {
                 <label className="settings-row">
                   <div>
                     <strong>开机启动</strong>
-                    <span>登录系统后自动打开 FRPC Desktop</span>
+                    <span>登录系统后自动打开 Frpilot</span>
                   </div>
                   <input
                     type="checkbox"
