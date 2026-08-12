@@ -15,6 +15,36 @@
 
 仓库：https://github.com/leapfu/frpilot
 
+## 界面预览
+
+### 概览
+
+<img src="docs/概览.jpg" alt="概览" width="800" />
+
+### 服务器
+
+<img src="docs/服务器.jpg" alt="服务器" width="800" />
+
+### 隧道
+
+<img src="docs/隧道.png" alt="隧道" width="800" />
+
+### 运行时
+
+<img src="docs/运行时.jpg" alt="运行时" width="800" />
+
+### 日志
+
+<img src="docs/日志.png" alt="日志" width="800" />
+
+### 诊断
+
+<img src="docs/诊断.jpg" alt="诊断" width="800" />
+
+### 设置
+
+<img src="docs/设置.jpg" alt="设置" width="800" />
+
 ## 功能
 
 | 能力 | 说明 |
