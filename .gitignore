@@ -21,3 +21,5 @@ Thumbs.db
 
 # local application test data
 .local-data/
+
+/docs/article.md

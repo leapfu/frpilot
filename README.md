@@ -171,6 +171,10 @@ npm run build
 cd src-tauri && cargo fmt --all -- --check && cargo clippy --lib -- -D warnings && cargo test --lib
 ```
 
+## 致谢
+
+感谢 [LINUX DO](https://linux.do) 社区。
+
 ## 许可
 
 本项目以 [MIT License](LICENSE) 发布。
