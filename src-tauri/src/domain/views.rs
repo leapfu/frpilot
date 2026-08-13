@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::proxy::{ProxyRecord, ProxyType};
 use crate::domain::profile::{RuntimePolicy, ServerProfile};
+use crate::domain::proxy::{ProxyRecord, ProxyType};
 use crate::domain::runtime::RuntimeRecord;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,9 +163,13 @@ pub fn runtime_summary(
         platform: runtime.platform.clone(),
         architecture: runtime.architecture.clone(),
         verified: runtime.verification_state.as_str() == "verified",
-        recommended: matches!(runtime.source, crate::domain::runtime::RuntimeSource::Bundled)
-            || (matches!(runtime.source, crate::domain::runtime::RuntimeSource::Official)
-                && runtime.version == "0.70.1"),
+        recommended: matches!(
+            runtime.source,
+            crate::domain::runtime::RuntimeSource::Bundled
+        ) || (matches!(
+            runtime.source,
+            crate::domain::runtime::RuntimeSource::Official
+        ) && runtime.version == "0.70.1"),
         profile_count,
         size: format_size(size_bytes),
         size_bytes,

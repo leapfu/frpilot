@@ -175,9 +175,8 @@ pub fn download_official_runtime(
     extract_archive(&archive_path, &extract_dir)?;
 
     let binary_name = if cfg!(windows) { "frpc.exe" } else { "frpc" };
-    let extracted_binary = find_file_named(&extract_dir, binary_name)?.ok_or_else(|| {
-        AppError::Validation(format!("archive does not contain {binary_name}"))
-    })?;
+    let extracted_binary = find_file_named(&extract_dir, binary_name)?
+        .ok_or_else(|| AppError::Validation(format!("archive does not contain {binary_name}")))?;
 
     let probe = runtime_probe::probe(RuntimeProbeRequest {
         path: extracted_binary.to_string_lossy().to_string(),
@@ -209,7 +208,9 @@ pub fn download_official_runtime(
     }
 
     let binary_sha = sha256_file(&target_path)?;
-    let size_bytes = fs::metadata(&target_path).map(|meta| meta.len()).unwrap_or(0);
+    let size_bytes = fs::metadata(&target_path)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
     let now = now_rfc3339();
     let runtime = RuntimeRecord {
         id: runtime_id,

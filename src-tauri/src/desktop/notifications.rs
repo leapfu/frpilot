@@ -18,10 +18,9 @@ pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) 
 
     let name = profile_display_name(&state, &snapshot.profile_id);
     let (title, body) = match snapshot.state {
-        ProcessState::Running if prefs.connected => (
-            "连接成功".to_string(),
-            format!("{name} 已连接"),
-        ),
+        ProcessState::Running if prefs.connected => {
+            ("连接成功".to_string(), format!("{name} 已连接"))
+        }
         ProcessState::Failed => {
             let err = snapshot.last_error.as_deref().unwrap_or("未知错误");
             if is_permanent_failure_message(err) {
@@ -40,21 +39,13 @@ pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) 
             "连接中断".to_string(),
             format!(
                 "{name}：{}",
-                snapshot
-                    .last_error
-                    .as_deref()
-                    .unwrap_or("准备自动重连")
+                snapshot.last_error.as_deref().unwrap_or("准备自动重连")
             ),
         ),
         _ => return,
     };
 
-    let _ = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show();
+    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 fn profile_display_name(state: &AppState, profile_id: &str) -> String {

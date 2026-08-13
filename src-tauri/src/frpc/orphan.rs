@@ -77,11 +77,7 @@ pub fn cleanup_orphaned_processes(app_data_dir: &Path) -> CleanupReport {
         }
 
         let cmdline = process_command_line(record.pid).unwrap_or_default();
-        if !looks_like_managed_frpc(
-            &cmdline,
-            &record.config_path,
-            &record.runtime_path,
-        ) {
+        if !looks_like_managed_frpc(&cmdline, &record.config_path, &record.runtime_path) {
             // PID reused by unrelated process — drop stale marker only.
             clear_pid_record(&path);
             report.stale_removed += 1;

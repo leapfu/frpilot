@@ -1,9 +1,7 @@
 use serde::Serialize;
 
-use crate::domain::proxy::{
-    DomainOptions, PortOptions, ProxyRecord, ProxyType,
-};
 use crate::domain::profile::ServerProfile;
+use crate::domain::proxy::{DomainOptions, PortOptions, ProxyRecord, ProxyType};
 use crate::domain::secret::SecretString;
 use crate::error::{AppError, AppResult};
 
@@ -130,8 +128,8 @@ fn map_proxy(proxy: &ProxyRecord) -> AppResult<FrpcProxy> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::proxy::ProxyType;
     use crate::domain::profile::RuntimePolicy;
+    use crate::domain::proxy::ProxyType;
 
     fn sample_profile() -> ServerProfile {
         ServerProfile {

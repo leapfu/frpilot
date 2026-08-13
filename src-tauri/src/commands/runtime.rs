@@ -2,9 +2,7 @@ use std::path::PathBuf;
 
 use tauri::State;
 
-use crate::application::runtime_service::{
-    self, CleanupUnusedRuntimesResult, RuntimeReferrer,
-};
+use crate::application::runtime_service::{self, CleanupUnusedRuntimesResult, RuntimeReferrer};
 use crate::commands::{lock_db, AppState};
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{DiscoveredSystemRuntime, RuntimeRecord};
@@ -63,10 +61,7 @@ pub async fn discover_runtimes_in_folder(
 }
 
 #[tauri::command]
-pub fn import_custom_runtime(
-    state: State<'_, AppState>,
-    path: String,
-) -> AppResult<RuntimeRecord> {
+pub fn import_custom_runtime(state: State<'_, AppState>, path: String) -> AppResult<RuntimeRecord> {
     let db = lock_db(&state)?;
     runtime_service::import_custom_runtime(&db, &state.app_data_dir, &path)
 }

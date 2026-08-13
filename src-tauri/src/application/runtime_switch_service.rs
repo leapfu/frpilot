@@ -111,8 +111,7 @@ pub fn switch_profile_runtime(
     profile.updated_at = now_rfc3339();
     profile_repo::update(db.connection(), &profile)?;
 
-    let verify =
-        config_service::verify_and_save_config(db, credentials, app_data_dir, profile_id);
+    let verify = config_service::verify_and_save_config(db, credentials, app_data_dir, profile_id);
     let verify = match verify {
         Ok(result) if result.valid => result,
         Ok(result) => {
@@ -321,10 +320,7 @@ fn wait_until_healthy(processes: &ProcessRegistry, profile_id: &str) -> bool {
             _ => thread::sleep(HEALTH_CHECK_POLL),
         }
     }
-    matches!(
-        processes.snapshot(profile_id).state,
-        ProcessState::Running
-    )
+    matches!(processes.snapshot(profile_id).state, ProcessState::Running)
 }
 
 fn validate_binding(policy: &RuntimePolicy, runtime_id: &Option<String>) -> AppResult<()> {

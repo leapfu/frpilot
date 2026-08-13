@@ -31,8 +31,12 @@ pub fn create_proxy(db: &Database, request: CreateProxyRequest) -> AppResult<Pro
         request.locations,
     )?;
 
-    if proxy_repo::name_exists(db.connection(), &request.profile_id, request.name.trim(), None)?
-    {
+    if proxy_repo::name_exists(
+        db.connection(),
+        &request.profile_id,
+        request.name.trim(),
+        None,
+    )? {
         return Err(AppError::Conflict(format!(
             "proxy name already exists in this profile: {}",
             request.name.trim()
@@ -68,12 +72,7 @@ pub fn update_proxy(
     if let Some(name) = request.name {
         let name = name.trim().to_string();
         validate_name(&name)?;
-        if proxy_repo::name_exists(
-            db.connection(),
-            &proxy.profile_id,
-            &name,
-            Some(&proxy.id),
-        )? {
+        if proxy_repo::name_exists(db.connection(), &proxy.profile_id, &name, Some(&proxy.id))? {
             return Err(AppError::Conflict(format!(
                 "proxy name already exists in this profile: {name}"
             )));
@@ -106,10 +105,7 @@ pub fn update_proxy(
     Ok(proxy)
 }
 
-pub fn create_tcp_proxy(
-    db: &Database,
-    request: CreateTcpProxyRequest,
-) -> AppResult<ProxyRecord> {
+pub fn create_tcp_proxy(db: &Database, request: CreateTcpProxyRequest) -> AppResult<ProxyRecord> {
     create_proxy(
         db,
         CreateProxyRequest {
@@ -250,9 +246,8 @@ fn normalize_optional_list(values: Option<Vec<String>>) -> Option<Vec<String>> {
 }
 
 fn ensure_profile_exists(db: &Database, profile_id: &str) -> AppResult<()> {
-    profile_repo::get_active(db.connection(), profile_id)?.ok_or_else(|| {
-        AppError::NotFound(format!("profile not found: {profile_id}"))
-    })?;
+    profile_repo::get_active(db.connection(), profile_id)?
+        .ok_or_else(|| AppError::NotFound(format!("profile not found: {profile_id}")))?;
     Ok(())
 }
 

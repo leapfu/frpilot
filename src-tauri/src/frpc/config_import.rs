@@ -97,7 +97,9 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
     if let Some(auth) = &raw.auth {
         if let Some(method) = &auth.method {
             if method != "token" {
-                warnings.push(format!("unsupported auth method '{method}', expected token"));
+                warnings.push(format!(
+                    "unsupported auth method '{method}', expected token"
+                ));
             }
         }
     } else {
@@ -164,9 +166,17 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
                 local_ip: item.local_ip.trim().to_string(),
                 local_port: item.local_port,
                 remote_port: None,
-                custom_domains: if domains.is_empty() { None } else { Some(domains) },
+                custom_domains: if domains.is_empty() {
+                    None
+                } else {
+                    Some(domains)
+                },
                 subdomain,
-                locations: if locations.is_empty() { None } else { Some(locations) },
+                locations: if locations.is_empty() {
+                    None
+                } else {
+                    Some(locations)
+                },
             });
             continue;
         }

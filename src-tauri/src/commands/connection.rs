@@ -73,10 +73,7 @@ pub fn stop_all_profiles(
 }
 
 #[tauri::command]
-pub fn get_connection(
-    state: State<'_, AppState>,
-    profile_id: String,
-) -> ConnectionSnapshot {
+pub fn get_connection(state: State<'_, AppState>, profile_id: String) -> ConnectionSnapshot {
     connection_service::get_connection(&state.processes, &profile_id)
 }
 

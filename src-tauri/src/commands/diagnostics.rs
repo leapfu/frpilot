@@ -1,8 +1,6 @@
 use tauri::State;
 
-use crate::application::diagnostics_service::{
-    self, DiagnosticsReport, PortCheckResult,
-};
+use crate::application::diagnostics_service::{self, DiagnosticsReport, PortCheckResult};
 use crate::commands::{lock_db, AppState};
 use crate::error::AppResult;
 

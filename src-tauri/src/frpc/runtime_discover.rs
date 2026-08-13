@@ -4,9 +4,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::domain::runtime::{
-    DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord,
-};
+use crate::domain::runtime::{DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord};
 use crate::frpc::runtime_probe;
 
 const DEEP_SCAN_MAX_DEPTH: usize = 7;
@@ -72,9 +70,9 @@ fn probe_candidates(
 
         let sha256 = file_sha256(&resolved);
         let already_imported = match sha256.as_ref() {
-            Some(hash) => installed.iter().any(|runtime| {
-                runtime.sha256.as_ref().is_some_and(|value| value == hash)
-            }),
+            Some(hash) => installed
+                .iter()
+                .any(|runtime| runtime.sha256.as_ref().is_some_and(|value| value == hash)),
             None => false,
         };
 
@@ -125,7 +123,12 @@ fn deep_home_candidate_paths(binary_name: &str) -> Vec<PathBuf> {
 }
 
 fn folder_candidate_paths(root: &Path, binary_name: &str) -> Vec<PathBuf> {
-    let mut paths = walk_for_binary(root, binary_name, FOLDER_SCAN_MAX_DEPTH, FOLDER_SCAN_MAX_HITS);
+    let mut paths = walk_for_binary(
+        root,
+        binary_name,
+        FOLDER_SCAN_MAX_DEPTH,
+        FOLDER_SCAN_MAX_HITS,
+    );
     paths.push(root.join(binary_name));
     paths
 }
@@ -302,7 +305,9 @@ fn resolve_existing_file(path: &Path) -> Option<PathBuf> {
     if !path.is_file() {
         return None;
     }
-    fs::canonicalize(path).ok().or_else(|| Some(path.to_path_buf()))
+    fs::canonicalize(path)
+        .ok()
+        .or_else(|| Some(path.to_path_buf()))
 }
 
 fn normalized_key(path: &Path) -> String {
@@ -376,15 +381,11 @@ mod tests {
             "deep-scan"
         );
         assert_eq!(
-            classify_source_hint(Path::new(
-                r"C:\Users\demo\scoop\apps\frp\current\frpc.exe"
-            )),
+            classify_source_hint(Path::new(r"C:\Users\demo\scoop\apps\frp\current\frpc.exe")),
             "scoop"
         );
         assert_eq!(
-            classify_source_hint(Path::new(
-                r"C:\ProgramData\chocolatey\bin\frpc.exe"
-            )),
+            classify_source_hint(Path::new(r"C:\ProgramData\chocolatey\bin\frpc.exe")),
             "chocolatey"
         );
     }
@@ -401,7 +402,9 @@ mod tests {
 
         let found = super::discover_system_runtimes(&[], true);
         assert!(
-            found.iter().any(|item| item.path == candidate.to_string_lossy()),
+            found
+                .iter()
+                .any(|item| item.path == candidate.to_string_lossy()),
             "expected {:?} in {:?}",
             candidate,
             found

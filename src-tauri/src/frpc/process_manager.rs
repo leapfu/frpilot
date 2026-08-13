@@ -9,12 +9,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 use crate::domain::connection::{
-    ConnectionSnapshot, ConnectionStateChangedEvent, LogLineEvent, ProcessState,
-    TunnelRuntimeState,
+    ConnectionSnapshot, ConnectionStateChangedEvent, LogLineEvent, ProcessState, TunnelRuntimeState,
 };
-use crate::frpc::health_checker;
 use crate::domain::settings::LogSettings;
 use crate::error::{AppError, AppResult};
+use crate::frpc::health_checker;
 use crate::frpc::log_writer;
 use crate::infrastructure::time::now_rfc3339;
 
@@ -390,7 +389,10 @@ impl ProcessRegistry {
                 let Some(process) = guard.get_mut(profile_id) else {
                     return;
                 };
-                if matches!(process.state, ProcessState::Stopping | ProcessState::Stopped) {
+                if matches!(
+                    process.state,
+                    ProcessState::Stopping | ProcessState::Stopped
+                ) {
                     return;
                 }
                 if process.state == ProcessState::Reconnecting {
@@ -448,12 +450,8 @@ impl ProcessRegistry {
                     if process.permanent_failure || is_permanent_failure_message(&exit_message) {
                         process.child = None;
                         process.state = ProcessState::Failed;
-                        process.last_error = Some(
-                            process
-                                .last_error
-                                .clone()
-                                .unwrap_or(exit_message.clone()),
-                        );
+                        process.last_error =
+                            Some(process.last_error.clone().unwrap_or(exit_message.clone()));
                         let snapshot = process.to_snapshot();
                         drop(guard);
                         emit_state(app, &snapshot);
@@ -463,10 +461,7 @@ impl ProcessRegistry {
                                 profile_id: profile_id.to_string(),
                                 stream: "system".into(),
                                 level: "ERROR".into(),
-                                message: snapshot
-                                    .last_error
-                                    .clone()
-                                    .unwrap_or(exit_message),
+                                message: snapshot.last_error.clone().unwrap_or(exit_message),
                                 timestamp: now_rfc3339(),
                             },
                         );
@@ -502,7 +497,11 @@ impl ProcessRegistry {
                             LogLineEvent {
                                 profile_id: profile_id.to_string(),
                                 stream: "system".into(),
-                                level: if failed { "ERROR".into() } else { "INFO".into() },
+                                level: if failed {
+                                    "ERROR".into()
+                                } else {
+                                    "INFO".into()
+                                },
                                 message: snapshot
                                     .last_error
                                     .clone()
@@ -663,8 +662,7 @@ impl ProcessRegistry {
         let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         match guard.get(profile_id) {
             Some(process) => {
-                !process.cancel_reconnect
-                    && matches!(process.state, ProcessState::Reconnecting)
+                !process.cancel_reconnect && matches!(process.state, ProcessState::Reconnecting)
             }
             None => false,
         }
@@ -673,9 +671,7 @@ impl ProcessRegistry {
     fn push_log(&self, app: &AppHandle, event: LogLineEvent) {
         {
             let mut guard = self.logs.lock().unwrap_or_else(|error| error.into_inner());
-            let buffer = guard
-                .entry(event.profile_id.clone())
-                .or_default();
+            let buffer = guard.entry(event.profile_id.clone()).or_default();
             buffer.push_back(event.clone());
             while buffer.len() > MAX_LOG_LINES {
                 buffer.pop_front();
@@ -779,7 +775,6 @@ impl ProcessRegistry {
     }
 }
 
-
 struct ReconnectDecision {
     launch: LaunchSpec,
     reconnect_attempt: u32,
@@ -866,7 +861,6 @@ fn infer_level(message: &str) -> String {
     }
 }
 
-
 fn apply_tunnel_state_from_log(process: &mut ManagedProcess, message: &str) {
     let lower = message.to_ascii_lowercase();
     let Some(name) = extract_proxy_name(message) else {
@@ -903,7 +897,10 @@ fn extract_proxy_name(message: &str) -> Option<String> {
 pub fn reconnect_delay(attempt: u32) -> Duration {
     // attempt 1 => 1s, 2 => 2s, 3 => 4s ... capped at 60s
     let shift = attempt.saturating_sub(1).min(6);
-    let secs = 1u64.checked_shl(shift).unwrap_or(60).min(MAX_BACKOFF.as_secs());
+    let secs = 1u64
+        .checked_shl(shift)
+        .unwrap_or(60)
+        .min(MAX_BACKOFF.as_secs());
     Duration::from_secs(secs)
 }
 
@@ -959,10 +956,7 @@ fn redact_key_value(input: &str, key: &str) -> Option<String> {
         }
         consumed += ch.len_utf8();
     }
-    Some(format!(
-        "{trimmed_prefix}=***{}",
-        &rest[consumed..]
-    ))
+    Some(format!("{trimmed_prefix}=***{}", &rest[consumed..]))
 }
 
 #[cfg(test)]
@@ -991,7 +985,9 @@ mod tests {
 
     #[test]
     fn classifies_auth_failures_as_permanent() {
-        assert!(is_permanent_failure_message("login to server failed: token rejected"));
+        assert!(is_permanent_failure_message(
+            "login to server failed: token rejected"
+        ));
         assert!(is_permanent_failure_message("authorization failed"));
         assert!(!is_permanent_failure_message("connection refused"));
     }

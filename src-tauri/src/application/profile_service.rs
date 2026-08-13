@@ -232,10 +232,7 @@ fn validate_port(port: u16, field: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn validate_runtime_binding(
-    policy: &RuntimePolicy,
-    runtime_id: &Option<String>,
-) -> AppResult<()> {
+fn validate_runtime_binding(policy: &RuntimePolicy, runtime_id: &Option<String>) -> AppResult<()> {
     if *policy == RuntimePolicy::Pinned
         && runtime_id
             .as_ref()
@@ -337,7 +334,11 @@ mod tests {
         assert!(list_profiles(&db).unwrap().is_empty());
         assert_eq!(list_deleted_profiles(&db).unwrap().len(), 1);
         let credential_id = created.credential_id.as_deref().unwrap();
-        assert!(!credentials.get(credential_id).unwrap().expose_secret().is_empty());
+        assert!(!credentials
+            .get(credential_id)
+            .unwrap()
+            .expose_secret()
+            .is_empty());
 
         let restored = restore_profile(&mut db, &created.id).unwrap();
         assert!(restored.deleted_at.is_none());

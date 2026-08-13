@@ -9,10 +9,7 @@ use crate::domain::proxy::{
 use crate::error::AppResult;
 
 #[tauri::command]
-pub fn list_proxies(
-    state: State<'_, AppState>,
-    profile_id: String,
-) -> AppResult<Vec<ProxyRecord>> {
+pub fn list_proxies(state: State<'_, AppState>, profile_id: String) -> AppResult<Vec<ProxyRecord>> {
     let db = lock_db(&state)?;
     proxy_service::list_proxies(&db, &profile_id)
 }

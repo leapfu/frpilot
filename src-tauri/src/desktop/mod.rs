@@ -225,7 +225,12 @@ fn tray_tooltip(app: &AppHandle) -> String {
     let snapshots = state.processes.snapshots();
     let running = snapshots
         .iter()
-        .filter(|item| matches!(item.state, ProcessState::Running | ProcessState::Reconnecting))
+        .filter(|item| {
+            matches!(
+                item.state,
+                ProcessState::Running | ProcessState::Reconnecting
+            )
+        })
         .count();
     let failed = snapshots
         .iter()

@@ -147,9 +147,7 @@ pub fn run_diagnostics(
             id: "process".into(),
             status: CheckStatus::Fail,
             title: "进程状态".into(),
-            detail: connection
-                .last_error
-                .unwrap_or_else(|| "连接失败".into()),
+            detail: connection.last_error.unwrap_or_else(|| "连接失败".into()),
             fix_hint: Some("检查 Token、运行时和 frps 连通性后重试".into()),
         },
         ProcessState::Stopping | ProcessState::Stopped => DiagnosticsCheck {
@@ -300,7 +298,10 @@ pub fn run_diagnostics(
         }),
     }
 
-    let enabled = proxies.iter().filter(|proxy| proxy.enabled).collect::<Vec<_>>();
+    let enabled = proxies
+        .iter()
+        .filter(|proxy| proxy.enabled)
+        .collect::<Vec<_>>();
     if enabled.is_empty() {
         checks.push(DiagnosticsCheck {
             id: "localPorts".into(),

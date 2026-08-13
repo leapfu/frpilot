@@ -32,8 +32,11 @@ pub fn start_profile(
     }
 
     let profile = profile_service::get_profile(db, profile_id)?;
-    let runtime =
-        runtime_service::resolve_runtime_for_profile(db, &profile.runtime_policy, &profile.runtime_id)?;
+    let runtime = runtime_service::resolve_runtime_for_profile(
+        db,
+        &profile.runtime_policy,
+        &profile.runtime_id,
+    )?;
 
     let verify = config_service::verify_and_save_config(db, credentials, app_data_dir, profile_id)?;
     if !verify.valid {
@@ -96,14 +99,7 @@ pub fn start_all_profiles(
     let mut failed = Vec::new();
 
     for profile in profiles {
-        match start_profile(
-            app,
-            db,
-            credentials,
-            app_data_dir,
-            processes,
-            &profile.id,
-        ) {
+        match start_profile(app, db, credentials, app_data_dir, processes, &profile.id) {
             Ok(snapshot) => succeeded.push(snapshot),
             Err(error) => failed.push(BatchFailure {
                 profile_id: profile.id,
@@ -181,10 +177,7 @@ pub fn schedule_auto_start_profiles(
     });
 }
 
-pub fn get_connection(
-    processes: &Arc<ProcessRegistry>,
-    profile_id: &str,
-) -> ConnectionSnapshot {
+pub fn get_connection(processes: &Arc<ProcessRegistry>, profile_id: &str) -> ConnectionSnapshot {
     processes.snapshot(profile_id)
 }
 

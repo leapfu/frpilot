@@ -89,20 +89,20 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None::<Vec<&'static str>>))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None::<Vec<&'static str>>,
+        ))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let app_data_dir = open_app_data(app).map_err(|error| {
-                Box::<dyn std::error::Error>::from(error.to_string())
-            })?;
-            let database = Database::open(&app_data_dir.join("frpilot.db")).map_err(
-                |error| Box::<dyn std::error::Error>::from(error.to_string()),
-            )?;
+            let app_data_dir = open_app_data(app)
+                .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
+            let database = Database::open(&app_data_dir.join("frpilot.db"))
+                .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
             let _ = application::runtime_service::backfill_runtime_sizes(&database);
             let _ = application::runtime_service::ensure_initial_runtime(&database, &app_data_dir);
-            let settings = settings_store::load(&app_data_dir).map_err(|error| {
-                Box::<dyn std::error::Error>::from(error.to_string())
-            })?;
+            let settings = settings_store::load(&app_data_dir)
+                .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
             let processes = Arc::new(ProcessRegistry::new(
                 app_data_dir.clone(),
                 settings.logs.clone(),

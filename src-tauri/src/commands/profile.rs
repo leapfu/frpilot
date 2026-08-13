@@ -1,9 +1,9 @@
 use tauri::{AppHandle, State};
 
+use crate::application::profile_service;
 use crate::application::runtime_switch_service::{
     self, SwitchProfileRuntimeRequest, SwitchProfileRuntimeResult,
 };
-use crate::application::profile_service;
 use crate::commands::{lock_db, AppState};
 use crate::domain::profile::{CreateProfileRequest, ServerProfile, UpdateProfileRequest};
 use crate::error::AppResult;

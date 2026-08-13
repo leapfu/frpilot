@@ -8,8 +8,7 @@ use uuid::Uuid;
 
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{
-    DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord, RuntimeSource,
-    VerificationState,
+    DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord, RuntimeSource, VerificationState,
 };
 use crate::domain::views::{runtime_summary, RuntimeSummaryView};
 use crate::error::{AppError, AppResult};
@@ -76,7 +75,10 @@ pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<(
             );
         }
         Err(error) => {
-            eprintln!("failed to seed initial frpc runtime from {}: {error}", candidate.path);
+            eprintln!(
+                "failed to seed initial frpc runtime from {}: {error}",
+                candidate.path
+            );
         }
     }
     Ok(())
@@ -85,10 +87,12 @@ pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<(
 pub fn list_runtime_referrers(db: &Database, runtime_id: &str) -> AppResult<Vec<RuntimeReferrer>> {
     let _ = runtime_repo::get(db.connection(), runtime_id)?
         .ok_or_else(|| AppError::NotFound(format!("runtime not found: {runtime_id}")))?;
-    Ok(runtime_repo::list_profile_names(db.connection(), runtime_id)?
-        .into_iter()
-        .map(|(profile_id, name)| RuntimeReferrer { profile_id, name })
-        .collect())
+    Ok(
+        runtime_repo::list_profile_names(db.connection(), runtime_id)?
+            .into_iter()
+            .map(|(profile_id, name)| RuntimeReferrer { profile_id, name })
+            .collect(),
+    )
 }
 
 pub fn delete_runtime(
@@ -100,7 +104,9 @@ pub fn delete_runtime(
         .ok_or_else(|| AppError::NotFound(format!("runtime not found: {runtime_id}")))?;
 
     if matches!(runtime.source, RuntimeSource::Bundled) {
-        return Err(AppError::Validation("bundled runtime cannot be deleted".into()));
+        return Err(AppError::Validation(
+            "bundled runtime cannot be deleted".into(),
+        ));
     }
 
     let referrers = runtime_repo::list_profile_names(db.connection(), runtime_id)?;
@@ -285,7 +291,11 @@ fn remove_managed_files(managed_path: &str) -> AppResult<()> {
             if parent
                 .file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("custom-") || name.starts_with("official-") || name.starts_with("runtime-"))
+                .is_some_and(|name| {
+                    name.starts_with("custom-")
+                        || name.starts_with("official-")
+                        || name.starts_with("runtime-")
+                })
             {
                 let _ = fs::remove_dir_all(parent);
                 return Ok(());
@@ -340,10 +350,10 @@ fn io_error(error: std::io::Error) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::profile_service;
     use crate::domain::profile::{CreateProfileRequest, RuntimePolicy};
     use crate::domain::settings::LogSettings;
     use crate::infrastructure::credentials::MemoryCredentialStore;
-    use crate::application::profile_service;
     use tempfile::tempdir;
 
     #[test]
@@ -380,7 +390,10 @@ mod tests {
         runtime_repo::insert(db.connection(), &runtime).unwrap();
 
         let summaries = list_runtime_summaries(&db).unwrap();
-        assert_eq!(summaries[0].size_bytes, b"fake-frpc-binary-content".len() as u64);
+        assert_eq!(
+            summaries[0].size_bytes,
+            b"fake-frpc-binary-content".len() as u64
+        );
 
         profile_service::create_profile(
             &db,
@@ -478,7 +491,9 @@ mod tests {
         let result = cleanup_unused_runtimes(&db, &processes).unwrap();
         assert_eq!(result.deleted.len(), 1);
         assert!(result.deleted[0].contains("custom-free"));
-        assert!(runtime_repo::get(db.connection(), "bundled-1").unwrap().is_some());
+        assert!(runtime_repo::get(db.connection(), "bundled-1")
+            .unwrap()
+            .is_some());
         assert!(runtime_repo::get(db.connection(), "custom-used")
             .unwrap()
             .is_some());

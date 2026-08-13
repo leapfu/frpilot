@@ -118,6 +118,12 @@ npm run tauri build
 
 产物一般在 `src-tauri/target/release/bundle/`（macOS `.app` / `.dmg`，Windows `.msi` / `.exe`）。
 
+推送 `v*` 标签（或手动跑 **Release** workflow）会在 GitHub Actions 上构建并上传：
+
+- macOS Apple Silicon（`aarch64`）`.dmg`
+- macOS Intel（`x64`）`.dmg`
+- Windows `.msi` / NSIS `.exe`
+
 - 当前为**未签名**测试包；正式签名计划见 [版本路线](docs/roadmap.md) v0.5.0
 - macOS 可能提示无法验证开发者：在「隐私与安全性」中仍允许，或执行  
   `xattr -dr com.apple.quarantine /path/to/Frpilot.app`
@@ -156,7 +162,7 @@ com.frpilot.app/
 | 前端 | React 19、TypeScript、Vite |
 | 后端 | Rust（进程、配置、凭据、诊断、运行时） |
 | 存储 | SQLite + 系统凭据库 |
-| CI | GitHub Actions（`fmt` / `clippy` / `test` + 前端 `check` / `build`） |
+| CI | GitHub Actions（检查 + 多平台 Release：Windows / macOS Intel / Apple Silicon） |
 
 ## 项目结构
 

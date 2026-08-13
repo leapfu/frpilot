@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+            rust_targets: aarch64-apple-darwin
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+            rust_targets: x86_64-apple-darwin
+          - platform: windows-latest
+            args: ""
+            rust_targets: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+          key: ${{ matrix.platform }}-${{ matrix.args }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and upload to GitHub Release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Frpilot v__VERSION__
+          releaseBody: |
+            ## Frpilot v__VERSION__
+
+            自备 frps 的本地 frpc 桌面客户端。
+
+            ### 下载
+
+            | 平台 | 说明 |
+            | --- | --- |
+            | macOS Apple Silicon (`aarch64`) | `.dmg`，未签名 |
+            | macOS Intel (`x64`) | `.dmg`，未签名 |
+            | Windows | `.msi` / `.exe`，未签名 |
+
+            macOS 若提示无法验证开发者，可在「隐私与安全性」中仍允许，或执行：
+
+            ```bash
+            xattr -dr com.apple.quarantine /path/to/Frpilot.app
+            ```
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

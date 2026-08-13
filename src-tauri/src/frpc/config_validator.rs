@@ -60,9 +60,9 @@ pub fn verify_config(runtime_path: &Path, config_path: &Path) -> AppResult<Verif
         }
     }
 
-    let output = child
-        .wait_with_output()
-        .map_err(|error| AppError::Internal(format!("failed to read frpc verify output: {error}")))?;
+    let output = child.wait_with_output().map_err(|error| {
+        AppError::Internal(format!("failed to read frpc verify output: {error}"))
+    })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();

@@ -184,11 +184,7 @@ fn map_proxy(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProxyRecord> {
     let proxy_type: String = row.get(3)?;
     let options_json: String = row.get(7)?;
     let options: serde_json::Value = serde_json::from_str(&options_json).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(
-            7,
-            rusqlite::types::Type::Text,
-            Box::new(error),
-        )
+        rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, Box::new(error))
     })?;
 
     Ok(ProxyRecord {

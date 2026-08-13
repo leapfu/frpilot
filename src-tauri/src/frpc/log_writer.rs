@@ -34,11 +34,7 @@ pub fn append_line(
     let _ = file.flush();
 }
 
-pub fn prune_logs(
-    app_data_dir: &Path,
-    settings: &LogSettings,
-    profile_id: Option<&str>,
-) -> u64 {
+pub fn prune_logs(app_data_dir: &Path, settings: &LogSettings, profile_id: Option<&str>) -> u64 {
     let roots = match profile_id {
         Some(id) => vec![paths::profile_log_dir(app_data_dir, id)],
         None => list_profile_log_dirs(app_data_dir),

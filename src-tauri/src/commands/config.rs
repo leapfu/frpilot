@@ -63,9 +63,7 @@ pub async fn verify_and_save_profile_config(
         config_validator::verify_config(&runtime_path, &temp_path)
     })
     .await
-    .map_err(|error| {
-        crate::error::AppError::Internal(format!("verify task failed: {error}"))
-    })?;
+    .map_err(|error| crate::error::AppError::Internal(format!("verify task failed: {error}")))?;
 
     let verify = match verify {
         Ok(result) => result,

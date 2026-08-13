@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::application::{profile_service, proxy_service, runtime_service};
-use crate::domain::proxy::CreateProxyRequest;
 use crate::domain::profile::{CreateProfileRequest, RuntimePolicy, ServerProfile};
+use crate::domain::proxy::CreateProxyRequest;
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::{AppError, AppResult};
 use crate::frpc::{config_generator, config_import, config_validator};
@@ -195,11 +195,7 @@ pub fn import_profile_toml(
     };
     let token_applied = token.is_some();
 
-    runtime_service::resolve_runtime_for_profile(
-        db,
-        &request.runtime_policy,
-        &request.runtime_id,
-    )?;
+    runtime_service::resolve_runtime_for_profile(db, &request.runtime_policy, &request.runtime_id)?;
 
     let profile = profile_service::create_profile(
         db,
@@ -295,9 +291,10 @@ pub fn prepare_verify_config(
         &profile.runtime_policy,
         &profile.runtime_id,
     )?;
-    let token = load_token(db, credentials, profile.credential_id.as_deref())?.ok_or_else(|| {
-        AppError::Validation("profile token is required before verifying config".into())
-    })?;
+    let token =
+        load_token(db, credentials, profile.credential_id.as_deref())?.ok_or_else(|| {
+            AppError::Validation("profile token is required before verifying config".into())
+        })?;
 
     let content = config_generator::generate(&profile, &proxies, Some(&token), false)?;
     let profile_dir = paths::profile_dir(app_data_dir, profile_id);
@@ -434,8 +431,7 @@ pub fn restore_config_backup(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| AppError::Validation("invalid backup file name".into()))?;
-    if safe_name != file_name
-        || !(safe_name.starts_with("frpc.r") && safe_name.ends_with(".toml"))
+    if safe_name != file_name || !(safe_name.starts_with("frpc.r") && safe_name.ends_with(".toml"))
     {
         return Err(AppError::Validation(
             "backup file name must look like frpc.rN.timestamp.toml".into(),
@@ -478,11 +474,7 @@ pub fn restore_config_backup(
     profile.config_revision += 1;
     profile.updated_at = now_rfc3339();
     profile_repo::update(db.connection(), &profile)?;
-    crate::application::runtime_switch_service::prune_config_backups(
-        app_data_dir,
-        profile_id,
-        5,
-    );
+    crate::application::runtime_switch_service::prune_config_backups(app_data_dir, profile_id, 5);
 
     Ok(ConfigRestoreResult {
         profile_id: profile_id.to_string(),
@@ -519,7 +511,6 @@ fn harden_secret_file(path: &Path) -> AppResult<()> {
     let _ = path;
     Ok(())
 }
-
 
 fn load_token(
     _db: &Database,

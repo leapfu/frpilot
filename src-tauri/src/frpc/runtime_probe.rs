@@ -11,10 +11,7 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
     let output = match Command::new(path).arg("--version").output() {
         Ok(output) => output,
         Err(error) => {
-            return RuntimeProbeResult::failure(
-                request.path,
-                format!("无法执行该文件：{error}"),
-            )
+            return RuntimeProbeResult::failure(request.path, format!("无法执行该文件：{error}"))
         }
     };
 
@@ -35,9 +32,8 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
 
     let lowercase = raw_output.to_ascii_lowercase();
     let version = parse_version(&raw_output);
-    let looks_like_frpc = lowercase.contains("frpc")
-        || lowercase.contains("frp")
-        || version.is_some();
+    let looks_like_frpc =
+        lowercase.contains("frpc") || lowercase.contains("frp") || version.is_some();
 
     if !looks_like_frpc {
         return RuntimeProbeResult::failure(request.path, "该文件看起来不是 frpc 可执行文件");
@@ -59,9 +55,11 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
 fn parse_version(output: &str) -> Option<String> {
     output
         .split_whitespace()
-        .map(|part| part.trim_matches(|character: char| {
-            !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '+' | '_'))
-        }))
+        .map(|part| {
+            part.trim_matches(|character: char| {
+                !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '+' | '_'))
+            })
+        })
         .find(|part| {
             let trimmed = part.strip_prefix('v').unwrap_or(part);
             let mut chunks = trimmed.split('.');
@@ -82,7 +80,10 @@ mod tests {
     #[test]
     fn parses_common_version_output() {
         assert_eq!(parse_version("frpc version 0.69.0"), Some("0.69.0".into()));
-        assert_eq!(parse_version("v0.68.1-custom"), Some("0.68.1-custom".into()));
+        assert_eq!(
+            parse_version("v0.68.1-custom"),
+            Some("0.68.1-custom".into())
+        );
         assert_eq!(parse_version("0.70.1"), Some("0.70.1".into()));
     }
 

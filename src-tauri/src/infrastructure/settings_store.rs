@@ -25,8 +25,9 @@ pub fn load(app_data_dir: &Path) -> AppResult<AppSettings> {
 pub fn save(app_data_dir: &Path, settings: &AppSettings) -> AppResult<()> {
     let path = settings_path(app_data_dir);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| AppError::Internal(format!("failed to create settings dir: {error}")))?;
+        fs::create_dir_all(parent).map_err(|error| {
+            AppError::Internal(format!("failed to create settings dir: {error}"))
+        })?;
     }
     let raw = serde_json::to_string_pretty(settings)
         .map_err(|error| AppError::Internal(format!("failed to serialize settings: {error}")))?;
