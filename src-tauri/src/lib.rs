@@ -150,19 +150,32 @@ pub fn run() {
             let orphan_report = frpc::orphan::cleanup_orphaned_processes(&app_data_dir);
             if !orphan_report.terminated.is_empty() || orphan_report.stale_removed > 0 {
                 eprintln!(
-                    "orphan cleanup: scanned={}, terminated={}, stale_removed={}",
+                    "orphan cleanup: scanned={}, terminated={}, stale_removed={}, recovered={}",
                     orphan_report.scanned,
                     orphan_report.terminated.len(),
-                    orphan_report.stale_removed
+                    orphan_report.stale_removed,
+                    orphan_report.recovered_profile_ids.len()
                 );
             }
 
-            let auto_targets = application::profile_service::list_profiles(&database)
-                .unwrap_or_default()
-                .into_iter()
+            let profiles =
+                application::profile_service::list_profiles(&database).unwrap_or_default();
+            let mut auto_targets = profiles
+                .iter()
                 .filter(|profile| profile.auto_start)
-                .map(|profile| (profile.id, profile.start_delay_seconds))
+                .map(|profile| (profile.id.clone(), profile.start_delay_seconds))
                 .collect::<Vec<_>>();
+            for recovered_id in orphan_report.recovered_profile_ids {
+                if auto_targets
+                    .iter()
+                    .any(|(existing, _)| existing == &recovered_id)
+                {
+                    continue;
+                }
+                if let Some(profile) = profiles.iter().find(|item| item.id == recovered_id) {
+                    auto_targets.push((profile.id.clone(), profile.start_delay_seconds));
+                }
+            }
             let base_delay = settings.default_start_delay_seconds;
             let launch_minimized = wants_launch_minimized(settings.launch_minimized);
             let launch_at_login = settings.launch_at_login;
@@ -273,6 +286,7 @@ pub fn run() {
             commands::connection::start_all_profiles,
             commands::connection::stop_all_profiles,
             commands::connection::recent_logs,
+            commands::connection::nudge_connections,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Frpilot");

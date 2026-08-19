@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, ShieldCheck, X } from "lucide-react";
 import { DiagnosticsCheckList } from "./DiagnosticsCheckList";
+import { DiagnosticsSummary } from "./DiagnosticsSummary";
 import {
   isTauri,
   listConfigBackups,
@@ -31,6 +32,7 @@ interface ProfileDetailDrawerProps {
   onAddTunnel: () => void;
   onEditTunnel: (proxy: ProxyRecord) => void;
   onViewLogs: () => void;
+  onOpenRuntimes?: () => void;
 }
 
 export function ProfileDetailDrawer({
@@ -41,6 +43,7 @@ export function ProfileDetailDrawer({
   onAddTunnel,
   onEditTunnel,
   onViewLogs,
+  onOpenRuntimes,
 }: ProfileDetailDrawerProps) {
   useEscapeKey(true, onClose);
   const [proxies, setProxies] = useState<ProxyRecord[]>([]);
@@ -63,6 +66,7 @@ export function ProfileDetailDrawer({
         setProxies([]);
         setPreview(null);
         setBackups([]);
+        setDiagnostics(null);
         return;
       }
       try {
@@ -89,6 +93,36 @@ export function ProfileDetailDrawer({
       cancelled = true;
     };
   }, [profile.id, profile.tunnels]);
+
+  useEffect(() => {
+    if (!liveMode || !isTauri()) {
+      return;
+    }
+    const shouldAutoDiagnose =
+      profile.state === "failed" || profile.state === "reconnecting";
+    if (!shouldAutoDiagnose) {
+      return;
+    }
+    let cancelled = false;
+    runDiagnostics(profile.id)
+      .then((report) => {
+        if (!cancelled) {
+          setDiagnostics(report);
+        }
+      })
+      .catch((diagError) => {
+        if (!cancelled) {
+          setError(
+            diagError instanceof Error ? diagError.message : String(diagError),
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // 仅在打开某台服务器时自动诊断一次，避免连接态抖动反复跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id, liveMode]);
 
   async function handlePreview() {
     if (!isTauri()) {
@@ -417,7 +451,16 @@ export function ProfileDetailDrawer({
               </button>
             </div>
             {!diagnostics && (
-              <p className="form-hint">检查运行时、Token、DNS、frps 端口和本地服务。</p>
+              <p className="form-hint">检查运行时、Token、DNS、frps 端口和本地服务。连接失败时会自动运行。</p>
+            )}
+            {diagnostics && (
+              <DiagnosticsSummary
+                report={diagnostics}
+                profileName={profile.name}
+                onOpenProfile={onEdit}
+                onOpenRuntimes={onOpenRuntimes}
+                onOpenLogs={onViewLogs}
+              />
             )}
             {diagnostics && <DiagnosticsCheckList checks={diagnostics.checks} />}
           </div>

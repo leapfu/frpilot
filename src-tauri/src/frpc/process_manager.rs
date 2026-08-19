@@ -22,6 +22,7 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const LATENCY_INTERVAL: Duration = Duration::from_secs(2);
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(15);
 const HEALTH_GRACE: Duration = Duration::from_secs(45);
+const WAKE_CONFIRM_DELAY: Duration = Duration::from_secs(2);
 const MAX_CONSECUTIVE_CRASHES: u32 = 5;
 const STABLE_RUNTIME: Duration = Duration::from_secs(30);
 const CRASH_WINDOW: Duration = Duration::from_secs(15);
@@ -60,6 +61,7 @@ struct ManagedProcess {
     tunnel_states: HashMap<String, String>,
     health_failures: u32,
     latency_ms: Option<u32>,
+    force_health: bool,
 }
 
 impl ProcessRegistry {
@@ -113,6 +115,19 @@ impl ProcessRegistry {
     pub fn try_snapshots(&self) -> Option<Vec<ConnectionSnapshot>> {
         let guard = self.try_inner()?;
         Some(guard.values().map(ManagedProcess::to_snapshot).collect())
+    }
+
+    /// Ask running watchers to probe immediately (wake, network return, window focus).
+    pub fn nudge_health(&self) -> usize {
+        let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+        let mut nudged = 0;
+        for process in guard.values_mut() {
+            if matches!(process.state, ProcessState::Running) {
+                process.force_health = true;
+                nudged += 1;
+            }
+        }
+        nudged
     }
 
     fn try_inner(&self) -> Option<std::sync::MutexGuard<'_, HashMap<String, ManagedProcess>>> {
@@ -313,6 +328,7 @@ impl ProcessRegistry {
                     tunnel_states: HashMap::new(),
                     health_failures: 0,
                     latency_ms: None,
+                    force_health: false,
                 },
             );
         }
@@ -709,10 +725,16 @@ impl ProcessRegistry {
     fn watch_health(self: &Arc<Self>, app: &AppHandle, profile_id: &str) {
         thread::sleep(Duration::from_secs(1));
         let mut last_health = Instant::now();
+        let mut last_wall = std::time::SystemTime::now();
         loop {
-            let (endpoint, allow_restart) = {
-                let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-                let Some(process) = guard.get(profile_id) else {
+            let wall_now = std::time::SystemTime::now();
+            let wall_gap = wall_now.duration_since(last_wall).unwrap_or(Duration::ZERO);
+            let after_suspend = health_checker::wall_clock_suggests_suspend(wall_gap);
+            last_wall = wall_now;
+
+            let (endpoint, allow_restart, urgent) = {
+                let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+                let Some(process) = guard.get_mut(profile_id) else {
                     return;
                 };
                 if matches!(
@@ -724,18 +746,33 @@ impl ProcessRegistry {
                 if !matches!(process.state, ProcessState::Running)
                     || process.launch.server_endpoint.is_empty()
                 {
-                    (None, false)
+                    (None, false, false)
                 } else {
+                    let forced = process.force_health;
+                    process.force_health = false;
+                    let urgent = after_suspend || forced;
                     let allow_restart = process.launch.reconnect_enabled
-                        && process.started_at.elapsed() >= HEALTH_GRACE
-                        && last_health.elapsed() >= HEALTH_CHECK_INTERVAL;
-                    (Some(process.launch.server_endpoint.clone()), allow_restart)
+                        && (urgent
+                            || (process.started_at.elapsed() >= HEALTH_GRACE
+                                && last_health.elapsed() >= HEALTH_CHECK_INTERVAL));
+                    (
+                        Some(process.launch.server_endpoint.clone()),
+                        allow_restart,
+                        urgent,
+                    )
                 }
             };
 
-            let latency = endpoint
+            let mut latency = endpoint
                 .as_deref()
                 .and_then(health_checker::probe_latency_ms);
+
+            if urgent && allow_restart && latency.is_none() && endpoint.is_some() {
+                thread::sleep(WAKE_CONFIRM_DELAY);
+                latency = endpoint
+                    .as_deref()
+                    .and_then(health_checker::probe_latency_ms);
+            }
 
             let action = {
                 let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -753,8 +790,9 @@ impl ProcessRegistry {
                             process.health_failures = 0;
                             None
                         } else {
+                            let needed = if urgent { 1 } else { 2 };
                             process.health_failures = process.health_failures.saturating_add(1);
-                            if process.health_failures >= 2 {
+                            if process.health_failures >= needed {
                                 process.health_failures = 0;
                                 process.child.take()
                             } else {
@@ -764,11 +802,11 @@ impl ProcessRegistry {
                     } else {
                         None
                     };
-                    Some((snapshot, child))
+                    Some((snapshot, child, urgent))
                 }
             };
 
-            if let Some((snapshot, child)) = action {
+            if let Some((snapshot, child, urgent)) = action {
                 emit_metrics(app, &snapshot);
                 if let Some(mut child) = child {
                     self.push_log(
@@ -777,7 +815,11 @@ impl ProcessRegistry {
                             profile_id: profile_id.to_string(),
                             stream: "system".into(),
                             level: "WARN".into(),
-                            message: "frps unreachable; restarting frpc for recovery".into(),
+                            message: if urgent {
+                                "frps unreachable after wake/network change; restarting frpc".into()
+                            } else {
+                                "frps unreachable; restarting frpc for recovery".into()
+                            },
                             timestamp: now_rfc3339(),
                         },
                     );
@@ -1033,5 +1075,12 @@ mod tests {
             started.elapsed() < Duration::from_millis(50),
             "try_snapshot must not wait on a held process mutex"
         );
+    }
+
+    #[test]
+    fn nudge_health_is_zero_when_nothing_running() {
+        let registry =
+            ProcessRegistry::new(PathBuf::from("/tmp/frpilot-test"), LogSettings::default());
+        assert_eq!(registry.nudge_health(), 0);
     }
 }

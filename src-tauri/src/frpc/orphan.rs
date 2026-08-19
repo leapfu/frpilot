@@ -25,6 +25,8 @@ pub struct CleanupReport {
     pub scanned: usize,
     pub terminated: Vec<(String, u32)>,
     pub stale_removed: usize,
+    /// Profiles that had a pid record at startup (crash / force-quit leftovers).
+    pub recovered_profile_ids: Vec<String>,
 }
 
 pub fn pid_file_path(work_dir: &Path) -> PathBuf {
@@ -69,6 +71,9 @@ pub fn cleanup_orphaned_processes(app_data_dir: &Path) -> CleanupReport {
             continue;
         };
         report.scanned += 1;
+        if !report.recovered_profile_ids.contains(&record.profile_id) {
+            report.recovered_profile_ids.push(record.profile_id.clone());
+        }
 
         if !is_process_alive(record.pid) {
             clear_pid_record(&path);
@@ -305,6 +310,7 @@ mod tests {
         let report = cleanup_orphaned_processes(root.path());
         assert_eq!(report.scanned, 1);
         assert_eq!(report.stale_removed, 1);
+        assert_eq!(report.recovered_profile_ids, vec!["dead".to_string()]);
         assert!(report.terminated.is_empty());
         assert!(read_pid_record(&profile_dir).is_none());
     }

@@ -83,6 +83,7 @@ import {
   listDeletedProfiles,
   listProfileSummaries,
   listRuntimeSummaries,
+  nudgeConnections,
   openAppDataDir,
   quitApplication,
   restoreProfile,
@@ -440,6 +441,32 @@ function App() {
     return () => {
       disposed = true;
       unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+    let lastNudge = 0;
+    const nudge = () => {
+      const now = Date.now();
+      if (now - lastNudge < 4000) {
+        return;
+      }
+      lastNudge = now;
+      void nudgeConnections().catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        nudge();
+      }
+    };
+    window.addEventListener("online", nudge);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("online", nudge);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -1820,6 +1847,10 @@ function App() {
           onViewLogs={() => {
             setSelectedProfile(null);
             setActiveNavigation("logs");
+          }}
+          onOpenRuntimes={() => {
+            setSelectedProfile(null);
+            setActiveNavigation("runtimes");
           }}
         />
       )}

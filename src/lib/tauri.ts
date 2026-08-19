@@ -321,6 +321,11 @@ export async function recentLogs(options?: {
   });
 }
 
+export async function nudgeConnections(): Promise<number> {
+  requireTauri();
+  return invoke<number>("nudge_connections");
+}
+
 export async function getSettings(): Promise<AppSettings> {
   requireTauri();
   return invoke<AppSettings>("get_settings");

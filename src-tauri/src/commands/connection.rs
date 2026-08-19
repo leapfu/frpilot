@@ -161,3 +161,8 @@ pub fn recent_logs(
 ) -> Vec<LogLineEvent> {
     connection_service::recent_logs(&state.processes, profile_id, limit)
 }
+
+#[tauri::command]
+pub fn nudge_connections(state: State<'_, AppState>) -> usize {
+    state.processes.nudge_health()
+}
