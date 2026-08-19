@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::application::runtime_service;
 use crate::domain::connection::ProcessState;
-use crate::domain::views::{profile_summary, ProfileSummaryView, RuntimeSummaryView};
+use crate::domain::views::{profile_summary, ProfileSummaryView};
 use crate::error::AppResult;
 use crate::frpc::process_manager::ProcessRegistry;
 use crate::infrastructure::database::{profile_repo, proxy_repo, runtime_repo, Database};
@@ -38,6 +37,7 @@ pub fn list_profile_summaries(
             ProcessState::Stopped => "stopped".into(),
         };
         summary.last_error = connection.last_error;
+        summary.latency = connection.latency_ms;
         if let Some(started_at) = connection.started_at {
             summary.uptime = Some(started_at);
         }
@@ -67,8 +67,4 @@ pub fn list_profile_summaries(
     }
 
     Ok(summaries)
-}
-
-pub fn list_runtime_summaries(db: &Database) -> AppResult<Vec<RuntimeSummaryView>> {
-    runtime_service::list_runtime_summaries(db)
 }

@@ -9,7 +9,6 @@ mod infrastructure;
 use std::sync::{Arc, Mutex};
 
 use commands::AppState;
-use domain::runtime::{RuntimeProbeRequest, RuntimeProbeResult};
 use domain::settings::CloseBehavior;
 use error::{AppError, AppResult};
 use frpc::process_manager::ProcessRegistry;
@@ -28,22 +27,21 @@ struct AppInfo {
     platform: &'static str,
     architecture: &'static str,
     tauri_available: bool,
+    app_data_dir: Option<String>,
 }
 
 #[tauri::command]
-fn get_app_info() -> AppInfo {
+fn get_app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
         app_name: "Frpilot",
         app_version: env!("CARGO_PKG_VERSION"),
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         tauri_available: true,
+        app_data_dir: app
+            .try_state::<commands::AppState>()
+            .map(|state| state.app_data_dir.display().to_string()),
     }
-}
-
-#[tauri::command]
-fn probe_frpc_runtime(request: RuntimeProbeRequest) -> RuntimeProbeResult {
-    frpc::runtime_probe::probe(request)
 }
 
 #[tauri::command]
@@ -57,16 +55,55 @@ fn quit_application(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn open_app_data_dir(app: tauri::AppHandle) -> AppResult<()> {
-    use tauri_plugin_opener::OpenerExt;
+fn open_app_data_dir(app: tauri::AppHandle) -> AppResult<String> {
     let state = app
         .try_state::<commands::AppState>()
         .ok_or_else(|| AppError::Internal("app state unavailable".into()))?;
     let path = state.app_data_dir.clone();
-    app.opener()
-        .open_path(path.to_string_lossy().as_ref(), None::<&str>)
-        .map_err(|error| AppError::Internal(format!("failed to open app data dir: {error}")))?;
-    Ok(())
+    std::fs::create_dir_all(&path).map_err(|error| {
+        AppError::Internal(format!("failed to create app data dir: {error}"))
+    })?;
+    let reveal = path.clone();
+    // Finder/NSWorkspace must run on the UI thread. Do not wait here — waiting
+    // on the main thread would deadlock the event loop and look like a no-op.
+    app.run_on_main_thread(move || {
+        if tauri_plugin_opener::reveal_item_in_dir(&reveal).is_err() {
+            let _ = open_path_in_file_manager(&reveal);
+        }
+    })
+    .map_err(|error| AppError::Internal(format!("failed to open folder: {error}")))?;
+    Ok(path.display().to_string())
+}
+
+fn open_path_in_file_manager(path: &std::path::Path) -> std::io::Result<std::process::Child> {
+    use std::process::Stdio;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    }
 }
 
 fn open_app_data(app: &tauri::App) -> AppResult<std::path::PathBuf> {
@@ -194,13 +231,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
-            probe_frpc_runtime,
             hide_to_tray,
             quit_application,
             open_app_data_dir,
             commands::settings::get_settings,
             commands::settings::update_settings,
-            commands::profile::list_profiles,
             commands::profile::get_profile,
             commands::profile::create_profile,
             commands::profile::update_profile,
@@ -211,18 +246,14 @@ pub fn run() {
             commands::profile::restore_profile,
             commands::proxy::list_proxies,
             commands::proxy::get_proxy,
-            commands::proxy::create_tcp_proxy,
-            commands::proxy::update_tcp_proxy,
             commands::proxy::create_proxy,
             commands::proxy::update_proxy,
             commands::proxy::delete_proxy,
-            commands::runtime::list_runtimes,
             commands::runtime::discover_system_runtimes,
             commands::runtime::discover_runtimes_in_folder,
             commands::runtime::import_custom_runtime,
             commands::runtime::list_official_releases,
             commands::runtime::download_official_runtime,
-            commands::runtime::list_runtime_referrers,
             commands::runtime::delete_runtime,
             commands::runtime::cleanup_unused_runtimes,
             commands::config::preview_profile_config,
@@ -232,6 +263,7 @@ pub fn run() {
             commands::config::verify_and_save_profile_config,
             commands::config::list_config_backups,
             commands::config::restore_config_backup,
+            commands::config::delete_config_backup,
             commands::diagnostics::check_local_port,
             commands::diagnostics::run_diagnostics,
             commands::workspace::list_profile_summaries,
@@ -241,8 +273,6 @@ pub fn run() {
             commands::connection::restart_profile,
             commands::connection::start_all_profiles,
             commands::connection::stop_all_profiles,
-            commands::connection::get_connection,
-            commands::connection::list_connections,
             commands::connection::recent_logs,
         ])
         .run(tauri::generate_context!())

@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, ShieldCheck, X } from "lucide-react";
 import { DiagnosticsCheckList } from "./DiagnosticsCheckList";
 import {
-  getProfile,
   isTauri,
   listConfigBackups,
   listProxies,
   exportProfileConfig,
   previewProfileConfig,
   restoreConfigBackup,
+  deleteConfigBackup,
   runDiagnostics,
   verifyAndSaveProfileConfig,
 } from "../lib/tauri";
+import { runtimeSourceLabels } from "../lib/format";
 import type {
   ConfigBackupInfo,
   ConfigPreview,
@@ -20,12 +21,6 @@ import type {
   ProxyRecord,
   ServerProfileSummary,
 } from "../types/domain";
-
-const runtimeSourceLabels: Record<string, string> = {
-  bundled: "内置",
-  official: "官方",
-  custom: "自定义",
-};
 
 interface ProfileDetailDrawerProps {
   profile: ServerProfileSummary;
@@ -56,6 +51,7 @@ export function ProfileDetailDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
+  const verifyResultRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,7 +150,6 @@ export function ProfileDetailDrawer({
     setBusy(true);
     setError(null);
     try {
-      await getProfile(profile.id);
       const result = await verifyAndSaveProfileConfig(profile.id);
       setVerifyResult(result);
       if (!result.valid) {
@@ -164,6 +159,12 @@ export function ProfileDetailDrawer({
           () => [] as ConfigBackupInfo[],
         );
         setBackups(backupList);
+        window.requestAnimationFrame(() => {
+          verifyResultRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        });
       }
     } catch (verifyError) {
       setError(
@@ -223,6 +224,30 @@ export function ProfileDetailDrawer({
     }
   }
 
+  async function handleDeleteBackup(fileName: string) {
+    if (!isTauri()) {
+      setError("请在桌面应用中删除备份");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setRestoreMessage(null);
+    try {
+      const result = await deleteConfigBackup(profile.id, fileName);
+      setRestoreMessage(result.message);
+      const backupList = await listConfigBackups(profile.id).catch(
+        () => [] as ConfigBackupInfo[],
+      );
+      setBackups(backupList);
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error ? deleteError.message : String(deleteError),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function publicTargetOf(proxy: ProxyRecord) {
     if (proxy.type === "http" || proxy.type === "https") {
       const domains = proxy.options.customDomains;
@@ -263,7 +288,9 @@ export function ProfileDetailDrawer({
               <span>
                 frpc v{profile.runtimeVersion}
                 {" · "}
-                {runtimeSourceLabels[profile.runtimeSource] ?? profile.runtimeSource}
+                {runtimeSourceLabels[
+                  profile.runtimeSource as keyof typeof runtimeSourceLabels
+                ] ?? profile.runtimeSource}
               </span>
             </p>
           </div>
@@ -293,7 +320,7 @@ export function ProfileDetailDrawer({
           {proxies.length === 0 && profile.tunnels.length === 0 && (
             <p>暂无隧道</p>
           )}
-          {(proxies.length > 0 ? proxies : []).map((proxy) => (
+          {proxies.map((proxy) => (
             <button
               type="button"
               className="drawer-tunnel drawer-tunnel-button"
@@ -360,9 +387,14 @@ export function ProfileDetailDrawer({
             </pre>
           )}
           {verifyResult && (
-            <p className={verifyResult.valid ? "verify-ok" : "form-error"}>
+            <p
+              ref={verifyResultRef}
+              className={verifyResult.valid ? "verify-ok" : "form-error"}
+            >
               {verifyResult.valid
-                ? `验证通过 · frpc ${verifyResult.runtimeVersion}`
+                ? verifyResult.backupCreated
+                  ? `验证通过并已保存 · 上一份配置已备份 · frpc ${verifyResult.runtimeVersion}`
+                  : `验证通过 · 当前配置无需更新 · frpc ${verifyResult.runtimeVersion}`
                 : verifyResult.message}
             </p>
           )}
@@ -395,7 +427,7 @@ export function ProfileDetailDrawer({
               <h3>配置备份</h3>
             </div>
             {backups.length === 0 ? (
-              <p className="form-hint">暂无备份。验证并保存配置后会自动生成。</p>
+              <p className="form-hint">暂无备份。保存新配置时才会自动生成上一份快照。</p>
             ) : (
               <div className="backup-list">
                 {backups.map((backup) => (
@@ -409,14 +441,24 @@ export function ProfileDetailDrawer({
                           : ""}
                       </span>
                     </div>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRestoreBackup(backup.fileName)}
-                    >
-                      恢复
-                    </button>
+                    <div className="backup-actions">
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRestoreBackup(backup.fileName)}
+                      >
+                        恢复
+                      </button>
+                      <button
+                        className="text-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteBackup(backup.fileName)}
+                      >
+                        删除
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -1,8 +1,7 @@
 use uuid::Uuid;
 
 use crate::domain::proxy::{
-    CreateProxyRequest, CreateTcpProxyRequest, DomainOptions, PortOptions, ProxyRecord, ProxyType,
-    UpdateProxyRequest, UpdateTcpProxyRequest,
+    CreateProxyRequest, DomainOptions, PortOptions, ProxyRecord, ProxyType, UpdateProxyRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::database::{profile_repo, proxy_repo, Database};
@@ -103,45 +102,6 @@ pub fn update_proxy(
     proxy.updated_at = now_rfc3339();
     proxy_repo::update(db.connection(), &proxy)?;
     Ok(proxy)
-}
-
-pub fn create_tcp_proxy(db: &Database, request: CreateTcpProxyRequest) -> AppResult<ProxyRecord> {
-    create_proxy(
-        db,
-        CreateProxyRequest {
-            profile_id: request.profile_id,
-            name: request.name,
-            proxy_type: ProxyType::Tcp,
-            local_ip: request.local_ip,
-            local_port: request.local_port,
-            remote_port: Some(request.remote_port),
-            custom_domains: None,
-            subdomain: None,
-            locations: None,
-            enabled: request.enabled,
-        },
-    )
-}
-
-pub fn update_tcp_proxy(
-    db: &Database,
-    id: &str,
-    request: UpdateTcpProxyRequest,
-) -> AppResult<ProxyRecord> {
-    update_proxy(
-        db,
-        id,
-        UpdateProxyRequest {
-            name: request.name,
-            local_ip: request.local_ip,
-            local_port: request.local_port,
-            remote_port: request.remote_port,
-            custom_domains: None,
-            subdomain: None,
-            locations: None,
-            enabled: request.enabled,
-        },
-    )
 }
 
 pub fn delete_proxy(db: &Database, id: &str) -> AppResult<()> {
@@ -310,14 +270,18 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let profile_id = seed_profile(&db);
 
-        let created = create_tcp_proxy(
+        let created = create_proxy(
             &db,
-            CreateTcpProxyRequest {
+            CreateProxyRequest {
                 profile_id: profile_id.clone(),
                 name: "ssh".into(),
+                proxy_type: ProxyType::Tcp,
                 local_ip: "127.0.0.1".into(),
                 local_port: 22,
-                remote_port: 6000,
+                remote_port: Some(6000),
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
                 enabled: true,
             },
         )
@@ -329,14 +293,17 @@ mod tests {
             Some(6000)
         );
 
-        let updated = update_tcp_proxy(
+        let updated = update_proxy(
             &db,
             &created.id,
-            UpdateTcpProxyRequest {
+            UpdateProxyRequest {
                 name: Some("ssh-home".into()),
                 local_ip: None,
                 local_port: Some(2222),
                 remote_port: Some(6001),
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
                 enabled: Some(false),
             },
         )
@@ -384,27 +351,35 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let profile_id = seed_profile(&db);
 
-        create_tcp_proxy(
+        create_proxy(
             &db,
-            CreateTcpProxyRequest {
+            CreateProxyRequest {
                 profile_id: profile_id.clone(),
                 name: "ssh".into(),
+                proxy_type: ProxyType::Tcp,
                 local_ip: "127.0.0.1".into(),
                 local_port: 22,
-                remote_port: 6000,
+                remote_port: Some(6000),
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
                 enabled: true,
             },
         )
         .unwrap();
 
-        let error = create_tcp_proxy(
+        let error = create_proxy(
             &db,
-            CreateTcpProxyRequest {
+            CreateProxyRequest {
                 profile_id,
                 name: "ssh".into(),
+                proxy_type: ProxyType::Tcp,
                 local_ip: "127.0.0.1".into(),
                 local_port: 22,
-                remote_port: 6001,
+                remote_port: Some(6001),
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
                 enabled: true,
             },
         )

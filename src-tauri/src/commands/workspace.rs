@@ -1,6 +1,6 @@
 use tauri::State;
 
-use crate::application::workspace_service;
+use crate::application::{runtime_service, workspace_service};
 use crate::commands::{lock_db, AppState};
 use crate::domain::views::{ProfileSummaryView, RuntimeSummaryView};
 use crate::error::AppResult;
@@ -14,5 +14,5 @@ pub fn list_profile_summaries(state: State<'_, AppState>) -> AppResult<Vec<Profi
 #[tauri::command]
 pub fn list_runtime_summaries(state: State<'_, AppState>) -> AppResult<Vec<RuntimeSummaryView>> {
     let db = lock_db(&state)?;
-    workspace_service::list_runtime_summaries(&db)
+    runtime_service::list_runtime_summaries(&db)
 }

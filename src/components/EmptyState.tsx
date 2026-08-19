@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
 
 interface EmptyStateProps {
   title: string;
@@ -8,7 +7,6 @@ interface EmptyStateProps {
   onAction: () => void;
   secondaryLabel?: string;
   onSecondaryAction?: () => void;
-  icon?: ReactNode;
 }
 
 export function EmptyState({

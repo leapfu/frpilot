@@ -1,4 +1,3 @@
-import type { LucideIcon } from "lucide-react";
 import type { CommandPaletteItem } from "../components/CommandPalette";
 import type { NavigationId, ServerProfileSummary } from "../types/domain";
 
@@ -12,7 +11,7 @@ type TunnelRow = {
 };
 
 interface BuildCommandItemsOptions {
-  navigation: Array<{ id: NavigationId; label: string; icon: LucideIcon }>;
+  navigation: Array<{ id: NavigationId; label: string }>;
   profiles: ServerProfileSummary[];
   tunnels: TunnelRow[];
   bulkBusy: boolean;
@@ -87,13 +86,6 @@ export function buildCommandItems(options: BuildCommandItemsOptions): CommandPal
       keywords: "download official release",
       disabled: !options.liveMode,
       onSelect: options.onOfficialReleases,
-    },
-    {
-      id: "action-diagnostics",
-      group: "操作",
-      label: "打开诊断页",
-      keywords: "diagnostics check health",
-      onSelect: () => options.onNavigate("diagnostics"),
     },
     {
       id: "action-refresh",

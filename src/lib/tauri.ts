@@ -7,6 +7,7 @@ import type {
   ConfigVerifyResult,
   ConfigBackupInfo,
   ConfigRestoreResult,
+  ConfigDeleteBackupResult,
   ExportConfigResult,
   ImportTomlPreview,
   ImportTomlResult,
@@ -15,16 +16,12 @@ import type {
   ConnectionSnapshot,
   CreateProfileRequest,
   CreateProxyRequest,
-  CreateTcpProxyRequest,
   CleanupUnusedRuntimesResult,
   LogLineEvent,
   OfficialCatalog,
   ProxyRecord,
-  RuntimeProbeRequest,
-  RuntimeProbeResult,
   RuntimeRecord,
   RuntimePolicy,
-  RuntimeReferrer,
   RuntimeSummary,
   DiscoveredSystemRuntime,
   ServerProfile,
@@ -34,7 +31,6 @@ import type {
   UpdateProfileRequest,
   UpdateProxyRequest,
   UpdateSettingsRequest,
-  UpdateTcpProxyRequest,
 } from "../types/domain";
 
 export const isTauri = () => "__TAURI_INTERNALS__" in window;
@@ -59,13 +55,6 @@ export async function getAppInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("get_app_info");
 }
 
-export async function probeRuntime(
-  request: RuntimeProbeRequest,
-): Promise<RuntimeProbeResult> {
-  requireTauri();
-  return invoke<RuntimeProbeResult>("probe_frpc_runtime", { request });
-}
-
 export async function listProfileSummaries(): Promise<ServerProfileSummary[]> {
   requireTauri();
   return invoke<ServerProfileSummary[]>("list_profile_summaries");
@@ -74,11 +63,6 @@ export async function listProfileSummaries(): Promise<ServerProfileSummary[]> {
 export async function listRuntimeSummaries(): Promise<RuntimeSummary[]> {
   requireTauri();
   return invoke<RuntimeSummary[]>("list_runtime_summaries");
-}
-
-export async function listProfiles(): Promise<ServerProfile[]> {
-  requireTauri();
-  return invoke<ServerProfile[]>("list_profiles");
 }
 
 export async function getProfile(id: string): Promise<ServerProfile> {
@@ -160,21 +144,6 @@ export async function updateProxy(
   return invoke<ProxyRecord>("update_proxy", { id, request });
 }
 
-export async function createTcpProxy(
-  request: CreateTcpProxyRequest,
-): Promise<ProxyRecord> {
-  requireTauri();
-  return invoke<ProxyRecord>("create_tcp_proxy", { request });
-}
-
-export async function updateTcpProxy(
-  id: string,
-  request: UpdateTcpProxyRequest,
-): Promise<ProxyRecord> {
-  requireTauri();
-  return invoke<ProxyRecord>("update_tcp_proxy", { id, request });
-}
-
 export async function deleteProxy(id: string): Promise<void> {
   requireTauri();
   return invoke<void>("delete_proxy", { id });
@@ -183,13 +152,6 @@ export async function deleteProxy(id: string): Promise<void> {
 export async function importCustomRuntime(path: string): Promise<RuntimeRecord> {
   requireTauri();
   return invoke<RuntimeRecord>("import_custom_runtime", { path });
-}
-
-export async function listRuntimeReferrers(
-  runtimeId: string,
-): Promise<RuntimeReferrer[]> {
-  requireTauri();
-  return invoke<RuntimeReferrer[]>("list_runtime_referrers", { runtimeId });
 }
 
 export async function deleteRuntime(runtimeId: string): Promise<void> {
@@ -291,6 +253,17 @@ export async function restoreConfigBackup(
   });
 }
 
+export async function deleteConfigBackup(
+  profileId: string,
+  fileName: string,
+): Promise<ConfigDeleteBackupResult> {
+  requireTauri();
+  return invoke<ConfigDeleteBackupResult>("delete_config_backup", {
+    profileId,
+    fileName,
+  });
+}
+
 export async function checkLocalPort(
   host: string,
   port: number,
@@ -337,11 +310,6 @@ export async function stopAllProfiles(): Promise<BatchConnectionResult> {
   return invoke<BatchConnectionResult>("stop_all_profiles");
 }
 
-export async function listConnections(): Promise<ConnectionSnapshot[]> {
-  requireTauri();
-  return invoke<ConnectionSnapshot[]>("list_connections");
-}
-
 export async function recentLogs(options?: {
   profileId?: string;
   limit?: number;
@@ -375,8 +343,7 @@ export async function quitApplication(): Promise<void> {
   return invoke<void>("quit_application");
 }
 
-export async function openAppDataDir(): Promise<void> {
+export async function openAppDataDir(): Promise<string> {
   requireTauri();
-  return invoke<void>("open_app_data_dir");
+  return invoke<string>("open_app_data_dir");
 }
-

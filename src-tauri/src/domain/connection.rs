@@ -39,6 +39,24 @@ pub struct ConnectionSnapshot {
     pub last_error: Option<String>,
     #[serde(default)]
     pub tunnel_states: Vec<TunnelRuntimeState>,
+    #[serde(default)]
+    pub latency_ms: Option<u32>,
+}
+
+impl ConnectionSnapshot {
+    pub fn stopped(profile_id: impl Into<String>) -> Self {
+        Self {
+            profile_id: profile_id.into(),
+            state: ProcessState::Stopped,
+            pid: None,
+            runtime_id: None,
+            runtime_version: None,
+            started_at: None,
+            last_error: None,
+            tunnel_states: Vec::new(),
+            latency_ms: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -209,6 +209,8 @@ function App() {
     architecture: "—",
     tauriAvailable: false,
   });
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderHint, setFolderHint] = useState<string | null>(null);
 
   const refreshWorkspace = useCallback(async () => {
     if (!isTauri()) {
@@ -427,7 +429,6 @@ function App() {
     let unlisten: (() => void) | undefined;
 
     async function subscribeClosePrompt() {
-      const { listen } = await import("@tauri-apps/api/event");
       unlisten = await listen("app://close-requested", () => {
         if (!disposed) {
           setShowClosePrompt(true);
@@ -441,19 +442,6 @@ function App() {
       unlisten?.();
     };
   }, []);
-
-  async function handleCloseBehaviorChange(value: CloseBehavior) {
-    setAppSettings((current) => ({ ...current, closeBehavior: value }));
-    if (!isTauri()) {
-      return;
-    }
-    try {
-      const next = await updateSettings({ closeBehavior: value });
-      setAppSettings(next);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
-    }
-  }
 
   async function ensureNotificationPermission() {
     if (!isTauri()) {
@@ -1476,9 +1464,7 @@ function App() {
               runtimes={runtimeList}
               liveMode={liveMode}
               onOpenProfile={(profile) => setSelectedProfile(profile)}
-              onError={(message) =>
-                message ? setActionError(message) : setActionError(null)
-              }
+              onError={setActionError}
             />
           )}
 
@@ -1528,6 +1514,7 @@ function App() {
                   <p>开机启动、最小化与延迟连接会写入本地设置并立即生效。</p>
                 </div>
               </div>
+              {renderWorkspaceFeedback()}
 
               <div className="settings-grid">
                 <label className="settings-row">
@@ -1558,9 +1545,9 @@ function App() {
                     value={appSettings.closeBehavior}
                     aria-label="关闭窗口行为"
                     onChange={(event) =>
-                      void handleCloseBehaviorChange(
-                        event.target.value as CloseBehavior,
-                      )
+                      void patchSettings({
+                        closeBehavior: event.target.value as CloseBehavior,
+                      })
                     }
                   >
                     <option value="ask">每次询问</option>
@@ -1740,20 +1727,41 @@ function App() {
                   <div>
                     <strong>数据目录</strong>
                     <span>配置、运行时、日志与备份所在位置</span>
+                    {appInfo.appDataDir && (
+                      <span className="mono-cell">{appInfo.appDataDir}</span>
+                    )}
+                    {folderHint && (
+                      <span className="verify-ok">{folderHint}</span>
+                    )}
                   </div>
                   <button
                     type="button"
                     className="secondary-button"
-                    disabled={!liveMode}
+                    disabled={!liveMode || folderBusy}
                     onClick={() => {
-                      void openAppDataDir().catch((error) => {
-                        setActionError(
-                          error instanceof Error ? error.message : String(error),
-                        );
-                      });
+                      setFolderBusy(true);
+                      setFolderHint(null);
+                      void openAppDataDir()
+                        .then((opened) => {
+                          setAppInfo((current) => ({
+                            ...current,
+                            appDataDir: opened,
+                          }));
+                          setFolderHint("已打开文件夹");
+                          setActionError(null);
+                        })
+                        .catch((error) => {
+                          setFolderHint(null);
+                          setActionError(
+                            error instanceof Error
+                              ? error.message
+                              : String(error),
+                          );
+                        })
+                        .finally(() => setFolderBusy(false));
                     }}
                   >
-                    打开文件夹
+                    {folderBusy ? "打开中…" : "打开文件夹"}
                   </button>
                 </div>
                 <label className="settings-row">

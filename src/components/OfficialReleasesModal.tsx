@@ -44,9 +44,8 @@ export function OfficialReleasesModal({
   async function handleDownload(release: OfficialRelease) {
     setBusyVersion(release.version);
     setError(null);
-    setProgress(`正在下载 v${release.version}…`);
+    setProgress(`正在下载并安装 v${release.version}…`);
     try {
-      setProgress(`正在校验并安装 v${release.version}…`);
       await downloadOfficialRuntime(release.version);
       setProgress(`v${release.version} 已安装`);
       await onInstalled();

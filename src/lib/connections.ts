@@ -46,7 +46,7 @@ function tunnelStateFromSnapshot(
     : "offline";
 }
 
-export function applyConnectionSnapshot(
+function applyConnectionSnapshot(
   profiles: ServerProfileSummary[],
   snapshot: ConnectionSnapshot,
 ): ServerProfileSummary[] {
@@ -60,6 +60,12 @@ export function applyConnectionSnapshot(
       lastError: snapshot.lastError ?? undefined,
       uptime: snapshot.startedAt ?? undefined,
       runtimeVersion: snapshot.runtimeVersion ?? profile.runtimeVersion,
+      latency:
+        snapshot.state === "running" || snapshot.state === "reconnecting"
+          ? typeof snapshot.latencyMs === "number"
+            ? snapshot.latencyMs
+            : undefined
+          : undefined,
       tunnels: profile.tunnels.map((tunnel) => ({
         ...tunnel,
         state: tunnelStateFromSnapshot(snapshot, tunnel.name, tunnel.state),

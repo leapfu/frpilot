@@ -9,12 +9,6 @@ use crate::domain::profile::{CreateProfileRequest, ServerProfile, UpdateProfileR
 use crate::error::AppResult;
 
 #[tauri::command]
-pub fn list_profiles(state: State<'_, AppState>) -> AppResult<Vec<ServerProfile>> {
-    let db = lock_db(&state)?;
-    profile_service::list_profiles(&db)
-}
-
-#[tauri::command]
 pub fn get_profile(state: State<'_, AppState>, id: String) -> AppResult<ServerProfile> {
     let db = lock_db(&state)?;
     profile_service::get_profile(&db, &id)

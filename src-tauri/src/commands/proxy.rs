@@ -3,8 +3,7 @@ use tauri::State;
 use crate::application::proxy_service;
 use crate::commands::{lock_db, AppState};
 use crate::domain::proxy::{
-    CreateProxyRequest, CreateTcpProxyRequest, ProxyRecord, UpdateProxyRequest,
-    UpdateTcpProxyRequest,
+    CreateProxyRequest, ProxyRecord, UpdateProxyRequest,
 };
 use crate::error::AppResult;
 
@@ -37,25 +36,6 @@ pub fn update_proxy(
 ) -> AppResult<ProxyRecord> {
     let db = lock_db(&state)?;
     proxy_service::update_proxy(&db, &id, request)
-}
-
-#[tauri::command]
-pub fn create_tcp_proxy(
-    state: State<'_, AppState>,
-    request: CreateTcpProxyRequest,
-) -> AppResult<ProxyRecord> {
-    let db = lock_db(&state)?;
-    proxy_service::create_tcp_proxy(&db, request)
-}
-
-#[tauri::command]
-pub fn update_tcp_proxy(
-    state: State<'_, AppState>,
-    id: String,
-    request: UpdateTcpProxyRequest,
-) -> AppResult<ProxyRecord> {
-    let db = lock_db(&state)?;
-    proxy_service::update_tcp_proxy(&db, &id, request)
 }
 
 #[tauri::command]

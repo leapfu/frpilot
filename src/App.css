@@ -76,7 +76,6 @@
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
-  --text-md: 14px;
   --text-lg: 16px;
   --text-xl: 20px;
   --text-2xl: 22px;
@@ -1072,14 +1071,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .status-stopped { color: var(--status-idle-fg); background: var(--status-idle-bg); }
 .status-failed { color: var(--status-failed-fg); background: var(--status-failed-bg); }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.spin {
-  animation: spin 0.9s linear infinite;
-}
-
 .server-meta-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1512,7 +1503,6 @@ input[type="number"]::-webkit-inner-spin-button {
   .mobile-menu-button { display: inline-flex; }
   .topbar { padding: 0 19px; }
   .workspace-scroll { padding: 20px 19px 40px; }
-  .hide-small { display: none; }
 }
 
 @media (max-width: 700px) {
@@ -1918,19 +1908,6 @@ input[type="number"]::-webkit-inner-spin-button {
   box-shadow: 0 0 0 3px var(--control-focus);
 }
 
-.form-grid input[type="number"],
-.settings-row input[type="number"] {
-  -moz-appearance: textfield;
-}
-
-.form-grid input[type="number"]::-webkit-outer-spin-button,
-.form-grid input[type="number"]::-webkit-inner-spin-button,
-.settings-row input[type="number"]::-webkit-outer-spin-button,
-.settings-row input[type="number"]::-webkit-inner-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
-}
-
 .form-error {
   margin: 0;
   color: var(--red);
@@ -1977,8 +1954,8 @@ input[type="number"]::-webkit-inner-spin-button {
   border-radius: 10px;
 }
 
-.deleted-row div,
-.backup-row div {
+.deleted-row > div,
+.backup-row > div:not(.backup-actions) {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1994,6 +1971,14 @@ input[type="number"]::-webkit-inner-spin-button {
 .backup-row span {
   color: var(--muted);
   font-size: 11px;
+}
+
+.backup-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .diagnostics-list {
@@ -2168,11 +2153,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .capability-yes {
   color: var(--status-running-fg);
   background: var(--status-running-bg);
-}
-
-.capability-no {
-  color: var(--status-failed-fg);
-  background: var(--status-failed-bg);
 }
 
 .capability-unknown {

@@ -3,42 +3,31 @@ use std::time::Duration;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Probe whether the frps control endpoint accepts TCP connections.
-pub fn frps_reachable(endpoint: &str) -> bool {
+/// TCP handshake time to the frps control port.
+/// DNS is resolved first and excluded so the number tracks live RTT.
+pub fn probe_latency_ms(endpoint: &str) -> Option<u32> {
     let endpoint = endpoint.trim();
     if endpoint.is_empty() {
-        return false;
+        return None;
     }
-    TcpStream::connect_timeout_addr(endpoint, CONNECT_TIMEOUT).is_ok()
-}
-
-trait ConnectTimeoutAddr {
-    fn connect_timeout_addr(addr: &str, timeout: Duration) -> std::io::Result<TcpStream>;
-}
-
-impl ConnectTimeoutAddr for TcpStream {
-    fn connect_timeout_addr(addr: &str, timeout: Duration) -> std::io::Result<TcpStream> {
-        use std::net::ToSocketAddrs;
-        let mut last_error = None;
-        for socket in addr.to_socket_addrs()? {
-            match TcpStream::connect_timeout(&socket, timeout) {
-                Ok(stream) => return Ok(stream),
-                Err(error) => last_error = Some(error),
-            }
+    use std::net::ToSocketAddrs;
+    let addrs = endpoint.to_socket_addrs().ok()?;
+    for socket in addrs {
+        let started = std::time::Instant::now();
+        if TcpStream::connect_timeout(&socket, CONNECT_TIMEOUT).is_ok() {
+            return Some(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32);
         }
-        Err(last_error.unwrap_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::AddrNotAvailable, "no addresses")
-        }))
     }
+    None
 }
 
 #[cfg(test)]
 mod tests {
-    use super::frps_reachable;
+    use super::probe_latency_ms;
 
     #[test]
     fn empty_endpoint_is_unreachable() {
-        assert!(!frps_reachable(""));
-        assert!(!frps_reachable("   "));
+        assert!(probe_latency_ms("").is_none());
+        assert!(probe_latency_ms("   ").is_none());
     }
 }

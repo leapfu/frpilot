@@ -14,14 +14,6 @@ impl CredentialKind {
             Self::FrpcAdmin => "frpc-admin",
         }
     }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "frps-token" => Some(Self::FrpsToken),
-            "frpc-admin" => Some(Self::FrpcAdmin),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -40,16 +32,6 @@ impl CredentialProvider {
             Self::WindowsCredential => "windows-credential",
             Self::EncryptedFallback => "encrypted-fallback",
             Self::Memory => "memory",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "macos-keychain" => Some(Self::MacosKeychain),
-            "windows-credential" => Some(Self::WindowsCredential),
-            "encrypted-fallback" => Some(Self::EncryptedFallback),
-            "memory" => Some(Self::Memory),
-            _ => None,
         }
     }
 

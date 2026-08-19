@@ -55,15 +55,6 @@ pub struct DomainOptions {
     pub locations: Option<Vec<String>>,
 }
 
-#[allow(dead_code)]
-pub type TcpOptions = PortOptions;
-#[allow(dead_code)]
-pub type UdpOptions = PortOptions;
-#[allow(dead_code)]
-pub type HttpOptions = DomainOptions;
-#[allow(dead_code)]
-pub type HttpsOptions = DomainOptions;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyRecord {
@@ -112,30 +103,6 @@ pub struct UpdateProxyRequest {
     pub custom_domains: Option<Vec<String>>,
     pub subdomain: Option<String>,
     pub locations: Option<Vec<String>>,
-    pub enabled: Option<bool>,
-}
-
-/// Backward-compatible TCP create payload used by older callers/tests.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateTcpProxyRequest {
-    pub profile_id: String,
-    pub name: String,
-    #[serde(default = "default_local_ip")]
-    pub local_ip: String,
-    pub local_port: u16,
-    pub remote_port: u16,
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateTcpProxyRequest {
-    pub name: Option<String>,
-    pub local_ip: Option<String>,
-    pub local_port: Option<u16>,
-    pub remote_port: Option<u16>,
     pub enabled: Option<bool>,
 }
 

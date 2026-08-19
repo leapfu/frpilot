@@ -261,7 +261,7 @@ fn sanitize_optional_text(value: Option<String>) -> Option<String> {
 mod tests {
     use super::*;
     use crate::application::proxy_service;
-    use crate::domain::proxy::CreateTcpProxyRequest;
+    use crate::domain::proxy::{CreateProxyRequest, ProxyType};
     use crate::infrastructure::credentials::MemoryCredentialStore;
 
     fn blank_request() -> CreateProfileRequest {
@@ -317,14 +317,18 @@ mod tests {
         assert_eq!(updated.runtime_policy, RuntimePolicy::Pinned);
         assert!(updated.note.is_none());
 
-        proxy_service::create_tcp_proxy(
+        proxy_service::create_proxy(
             &db,
-            CreateTcpProxyRequest {
+            CreateProxyRequest {
                 profile_id: created.id.clone(),
                 name: "ssh".into(),
+                proxy_type: ProxyType::Tcp,
                 local_ip: "127.0.0.1".into(),
                 local_port: 22,
-                remote_port: 6000,
+                remote_port: Some(6000),
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
                 enabled: true,
             },
         )

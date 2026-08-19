@@ -30,11 +30,6 @@ export interface RuntimeSummary {
   sizeBytes?: number;
 }
 
-export interface RuntimeReferrer {
-  profileId: string;
-  name: string;
-}
-
 export interface CleanupUnusedRuntimesResult {
   deleted: string[];
   freedBytes: number;
@@ -69,20 +64,7 @@ export interface AppInfo {
   platform: string;
   architecture: string;
   tauriAvailable: boolean;
-}
-
-export interface RuntimeProbeRequest {
-  path: string;
-}
-
-export interface RuntimeProbeResult {
-  path: string;
-  version: string;
-  rawVersionOutput: string;
-  platform: string;
-  architecture: string;
-  valid: boolean;
-  error?: string;
+  appDataDir?: string | null;
 }
 
 export type RuntimePolicy = "recommended" | "pinned";
@@ -192,23 +174,6 @@ export interface UpdateProxyRequest {
   enabled?: boolean;
 }
 
-export interface CreateTcpProxyRequest {
-  profileId: string;
-  name: string;
-  localIp?: string;
-  localPort: number;
-  remotePort: number;
-  enabled?: boolean;
-}
-
-export interface UpdateTcpProxyRequest {
-  name?: string;
-  localIp?: string;
-  localPort?: number;
-  remotePort?: number;
-  enabled?: boolean;
-}
-
 export interface RuntimeRecord {
   id: string;
   version: string;
@@ -252,6 +217,7 @@ export interface ConfigVerifyResult {
   sha256?: string | null;
   message: string;
   rawOutput: string;
+  backupCreated?: boolean;
 }
 
 export interface ConfigBackupInfo {
@@ -266,6 +232,12 @@ export interface ConfigRestoreResult {
   profileId: string;
   restoredFrom: string;
   configPath: string;
+  message: string;
+}
+
+export interface ConfigDeleteBackupResult {
+  profileId: string;
+  fileName: string;
   message: string;
 }
 
@@ -364,6 +336,7 @@ export interface ConnectionSnapshot {
   startedAt?: string | null;
   lastError?: string | null;
   tunnelStates?: TunnelRuntimeState[];
+  latencyMs?: number | null;
 }
 
 export interface BatchFailure {

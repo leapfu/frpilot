@@ -68,6 +68,8 @@ pub struct ConfigVerifyResult {
     pub sha256: Option<String>,
     pub message: String,
     pub raw_output: String,
+    #[serde(default)]
+    pub backup_created: bool,
 }
 
 pub fn profile_summary(

@@ -1,7 +1,5 @@
 import type { ThemePreference } from "../types/domain";
 
-export type { ThemePreference };
-
 export function normalizeTheme(
   value: string | null | undefined,
 ): ThemePreference {

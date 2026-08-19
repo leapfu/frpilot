@@ -20,13 +20,6 @@ use crate::infrastructure::time::now_rfc3339;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RuntimeReferrer {
-    pub profile_id: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CleanupUnusedRuntimesResult {
     pub deleted: Vec<String>,
     pub freed_bytes: u64,
@@ -82,17 +75,6 @@ pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<(
         }
     }
     Ok(())
-}
-
-pub fn list_runtime_referrers(db: &Database, runtime_id: &str) -> AppResult<Vec<RuntimeReferrer>> {
-    let _ = runtime_repo::get(db.connection(), runtime_id)?
-        .ok_or_else(|| AppError::NotFound(format!("runtime not found: {runtime_id}")))?;
-    Ok(
-        runtime_repo::list_profile_names(db.connection(), runtime_id)?
-            .into_iter()
-            .map(|(profile_id, name)| RuntimeReferrer { profile_id, name })
-            .collect(),
-    )
 }
 
 pub fn delete_runtime(

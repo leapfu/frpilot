@@ -2,20 +2,13 @@ use std::path::PathBuf;
 
 use tauri::State;
 
-use crate::application::runtime_service::{self, CleanupUnusedRuntimesResult, RuntimeReferrer};
+use crate::application::runtime_service::{self, CleanupUnusedRuntimesResult};
 use crate::commands::{lock_db, AppState};
 use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{DiscoveredSystemRuntime, RuntimeRecord};
-use crate::domain::views::RuntimeSummaryView;
 use crate::error::{AppError, AppResult};
 use crate::frpc::runtime_discover;
 use crate::infrastructure::database::runtime_repo;
-
-#[tauri::command]
-pub fn list_runtimes(state: State<'_, AppState>) -> AppResult<Vec<RuntimeSummaryView>> {
-    let db = lock_db(&state)?;
-    runtime_service::list_runtime_summaries(&db)
-}
 
 #[tauri::command]
 pub async fn discover_system_runtimes(
@@ -79,15 +72,6 @@ pub fn download_official_runtime(
 ) -> AppResult<RuntimeRecord> {
     let db = lock_db(&state)?;
     runtime_service::download_official_runtime(&db, &state.app_data_dir, request)
-}
-
-#[tauri::command]
-pub fn list_runtime_referrers(
-    state: State<'_, AppState>,
-    runtime_id: String,
-) -> AppResult<Vec<RuntimeReferrer>> {
-    let db = lock_db(&state)?;
-    runtime_service::list_runtime_referrers(&db, &runtime_id)
 }
 
 #[tauri::command]

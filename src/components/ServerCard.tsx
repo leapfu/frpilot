@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -12,6 +13,19 @@ import {
 import { formatUptime } from "../lib/format";
 import type { ServerProfileSummary } from "../types/domain";
 import { StatusPill } from "./StatusPill";
+
+function useNow(enabled: boolean, intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(timer);
+  }, [enabled, intervalMs]);
+  return now;
+}
 
 interface ServerCardProps {
   profile: ServerProfileSummary;
@@ -35,6 +49,7 @@ export function ServerCard({
     profile.state === "stopping" ||
     profile.state === "reconnecting";
   const hasError = profile.state === "failed";
+  const now = useNow(isRunning);
 
   return (
     <article className={`server-card ${hasError ? "server-card-error" : ""}`}>
@@ -71,11 +86,11 @@ export function ServerCard({
         {isRunning && profile.uptime && (
           <span>
             <Clock3 size={14} />
-            <strong>{formatUptime(profile.uptime) ?? profile.uptime}</strong>
+            <strong>{formatUptime(profile.uptime, now) ?? profile.uptime}</strong>
             <small>已运行</small>
           </span>
         )}
-        {isRunning && profile.latency !== undefined && (
+        {isRunning && typeof profile.latency === "number" && (
           <span>
             <Activity size={14} />
             <strong>{profile.latency} ms</strong>
@@ -135,7 +150,7 @@ export function ServerCard({
             onClick={() => onToggleConnection?.(profile)}
           >
             {busy || isTransient ? (
-              <LoaderCircle size={15} className="spin" />
+              <LoaderCircle size={15} className="icon-spin" />
             ) : isRunning ? (
               <CircleStop size={15} />
             ) : (

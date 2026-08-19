@@ -19,6 +19,9 @@ use crate::infrastructure::time::now_rfc3339;
 
 const MAX_LOG_LINES: usize = 400;
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+const LATENCY_INTERVAL: Duration = Duration::from_secs(2);
+const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(15);
+const HEALTH_GRACE: Duration = Duration::from_secs(45);
 const MAX_CONSECUTIVE_CRASHES: u32 = 5;
 const STABLE_RUNTIME: Duration = Duration::from_secs(30);
 const CRASH_WINDOW: Duration = Duration::from_secs(15);
@@ -56,6 +59,7 @@ struct ManagedProcess {
     cancel_reconnect: bool,
     tunnel_states: HashMap<String, String>,
     health_failures: u32,
+    latency_ms: Option<u32>,
 }
 
 impl ProcessRegistry {
@@ -92,22 +96,33 @@ impl ProcessRegistry {
         let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         match guard.get(profile_id) {
             Some(process) => process.to_snapshot(),
-            None => ConnectionSnapshot {
-                profile_id: profile_id.to_string(),
-                state: ProcessState::Stopped,
-                pid: None,
-                runtime_id: None,
-                runtime_version: None,
-                started_at: None,
-                last_error: None,
-                tunnel_states: Vec::new(),
-            },
+            None => ConnectionSnapshot::stopped(profile_id),
         }
     }
 
-    pub fn snapshots(&self) -> Vec<ConnectionSnapshot> {
-        let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-        guard.values().map(ManagedProcess::to_snapshot).collect()
+    /// Tray/notification refresh must never wait on this lock: `stop()` emits
+    /// while other threads may still hold it, and `Mutex` is not reentrant.
+    pub fn try_snapshot(&self, profile_id: &str) -> Option<ConnectionSnapshot> {
+        let guard = self.try_inner()?;
+        Some(match guard.get(profile_id) {
+            Some(process) => process.to_snapshot(),
+            None => ConnectionSnapshot::stopped(profile_id),
+        })
+    }
+
+    pub fn try_snapshots(&self) -> Option<Vec<ConnectionSnapshot>> {
+        let guard = self.try_inner()?;
+        Some(guard.values().map(ManagedProcess::to_snapshot).collect())
+    }
+
+    fn try_inner(
+        &self,
+    ) -> Option<std::sync::MutexGuard<'_, HashMap<String, ManagedProcess>>> {
+        match self.inner.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
     }
 
     pub fn recent_logs(&self, profile_id: &str, limit: usize) -> Vec<LogLineEvent> {
@@ -166,27 +181,18 @@ impl ProcessRegistry {
     }
 
     pub fn stop(&self, app: &AppHandle, profile_id: &str) -> AppResult<ConnectionSnapshot> {
-        let (child, work_dir) = {
+        let (child, work_dir, stopping) = {
             let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
             let Some(process) = guard.get_mut(profile_id) else {
-                return Ok(ConnectionSnapshot {
-                    profile_id: profile_id.to_string(),
-                    state: ProcessState::Stopped,
-                    pid: None,
-                    runtime_id: None,
-                    runtime_version: None,
-                    started_at: None,
-                    last_error: None,
-                    tunnel_states: Vec::new(),
-                });
+                return Ok(ConnectionSnapshot::stopped(profile_id));
             };
             process.cancel_reconnect = true;
             process.state = ProcessState::Stopping;
             let snapshot = process.to_snapshot();
-            emit_state(app, &snapshot);
             let work_dir = process.launch.work_dir.clone();
-            (process.child.take(), work_dir)
+            (process.child.take(), work_dir, snapshot)
         };
+        emit_state(app, &stopping);
 
         if let Some(mut child) = child {
             let _ = child.kill();
@@ -217,16 +223,7 @@ impl ProcessRegistry {
             guard.remove(profile_id);
         }
 
-        let snapshot = ConnectionSnapshot {
-            profile_id: profile_id.to_string(),
-            state: ProcessState::Stopped,
-            pid: None,
-            runtime_id: None,
-            runtime_version: None,
-            started_at: None,
-            last_error: None,
-            tunnel_states: Vec::new(),
-        };
+        let snapshot = ConnectionSnapshot::stopped(profile_id);
         emit_state(app, &snapshot);
         self.push_log(
             app,
@@ -272,6 +269,7 @@ impl ProcessRegistry {
             started_at: Some(now_rfc3339()),
             last_error: None,
             tunnel_states: Vec::new(),
+            latency_ms: None,
         };
         emit_state(app, &starting);
 
@@ -316,6 +314,7 @@ impl ProcessRegistry {
                     cancel_reconnect: false,
                     tunnel_states: HashMap::new(),
                     health_failures: 0,
+                    latency_ms: None,
                 },
             );
         }
@@ -362,6 +361,7 @@ impl ProcessRegistry {
             started_at: Some(started_at_rfc3339),
             last_error: None,
             tunnel_states: Vec::new(),
+            latency_ms: None,
         };
         emit_state(app, &snapshot);
 
@@ -583,19 +583,7 @@ impl ProcessRegistry {
                         drop(guard);
                         emit_state(app, &snapshot);
                     } else {
-                        emit_state(
-                            app,
-                            &ConnectionSnapshot {
-                                profile_id: profile_id.to_string(),
-                                state: ProcessState::Stopped,
-                                pid: None,
-                                runtime_id: None,
-                                runtime_version: None,
-                                started_at: None,
-                                last_error: None,
-                                tunnel_states: Vec::new(),
-                            },
-                        );
+                        emit_state(app, &ConnectionSnapshot::stopped(profile_id));
                     }
                     return;
                 }
@@ -721,56 +709,86 @@ impl ProcessRegistry {
     }
 
     fn watch_health(self: &Arc<Self>, app: &AppHandle, profile_id: &str) {
-        // Grace period after start / wake so brief network flaps do not thrash.
-        thread::sleep(Duration::from_secs(45));
+        thread::sleep(Duration::from_secs(1));
+        let mut last_health = Instant::now();
         loop {
-            thread::sleep(Duration::from_secs(30));
+            let (endpoint, allow_restart) = {
+                let guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+                let Some(process) = guard.get(profile_id) else {
+                    return;
+                };
+                if matches!(
+                    process.state,
+                    ProcessState::Stopped | ProcessState::Failed | ProcessState::Stopping
+                ) {
+                    return;
+                }
+                if !matches!(process.state, ProcessState::Running)
+                    || process.launch.server_endpoint.is_empty()
+                {
+                    (None, false)
+                } else {
+                    let allow_restart = process.launch.reconnect_enabled
+                        && process.started_at.elapsed() >= HEALTH_GRACE
+                        && last_health.elapsed() >= HEALTH_CHECK_INTERVAL;
+                    (Some(process.launch.server_endpoint.clone()), allow_restart)
+                }
+            };
+
+            let latency = endpoint
+                .as_deref()
+                .and_then(health_checker::probe_latency_ms);
+
             let action = {
                 let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
                 let Some(process) = guard.get_mut(profile_id) else {
                     return;
                 };
                 if !matches!(process.state, ProcessState::Running) {
-                    if matches!(
-                        process.state,
-                        ProcessState::Stopped | ProcessState::Failed | ProcessState::Stopping
-                    ) {
-                        return;
-                    }
-                    continue;
-                }
-                if process.launch.server_endpoint.is_empty() || !process.launch.reconnect_enabled {
-                    continue;
-                }
-                if health_checker::frps_reachable(&process.launch.server_endpoint) {
-                    process.health_failures = 0;
                     None
                 } else {
-                    process.health_failures = process.health_failures.saturating_add(1);
-                    if process.health_failures >= 2 {
-                        process.health_failures = 0;
-                        process.child.take()
+                    process.latency_ms = latency;
+                    let snapshot = process.to_snapshot();
+                    let child = if allow_restart {
+                        last_health = Instant::now();
+                        if latency.is_some() {
+                            process.health_failures = 0;
+                            None
+                        } else {
+                            process.health_failures = process.health_failures.saturating_add(1);
+                            if process.health_failures >= 2 {
+                                process.health_failures = 0;
+                                process.child.take()
+                            } else {
+                                None
+                            }
+                        }
                     } else {
                         None
-                    }
+                    };
+                    Some((snapshot, child))
                 }
             };
 
-            if let Some(mut child) = action {
-                self.push_log(
-                    app,
-                    LogLineEvent {
-                        profile_id: profile_id.to_string(),
-                        stream: "system".into(),
-                        level: "WARN".into(),
-                        message: "frps unreachable; restarting frpc for recovery".into(),
-                        timestamp: now_rfc3339(),
-                    },
-                );
-                let _ = child.kill();
-                let _ = child.wait();
-                // watch_exit will observe the exit and reconnect.
+            if let Some((snapshot, child)) = action {
+                emit_metrics(app, &snapshot);
+                if let Some(mut child) = child {
+                    self.push_log(
+                        app,
+                        LogLineEvent {
+                            profile_id: profile_id.to_string(),
+                            stream: "system".into(),
+                            level: "WARN".into(),
+                            message: "frps unreachable; restarting frpc for recovery".into(),
+                            timestamp: now_rfc3339(),
+                        },
+                    );
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
             }
+
+            thread::sleep(LATENCY_INTERVAL);
         }
     }
 }
@@ -804,6 +822,7 @@ impl ManagedProcess {
             started_at: Some(self.started_at_rfc3339.clone()),
             last_error: self.last_error.clone(),
             tunnel_states,
+            latency_ms: self.latency_ms,
         }
     }
 }
@@ -840,14 +859,18 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
 }
 
 fn emit_state(app: &AppHandle, snapshot: &ConnectionSnapshot) {
+    emit_metrics(app, snapshot);
+    crate::desktop::refresh_tray(app);
+    crate::desktop::notify_connection_change(app, snapshot);
+}
+
+fn emit_metrics(app: &AppHandle, snapshot: &ConnectionSnapshot) {
     let _ = app.emit(
         "connection://state-changed",
         ConnectionStateChangedEvent {
             snapshot: snapshot.clone(),
         },
     );
-    crate::desktop::refresh_tray(app);
-    crate::desktop::notify_connection_change(app, snapshot);
 }
 
 fn infer_level(message: &str) -> String {
@@ -963,8 +986,11 @@ fn redact_key_value(input: &str, key: &str) -> Option<String> {
 mod tests {
     use super::{
         is_permanent_failure_message, reconnect_delay, redact_log_line, should_count_as_crash,
+        ProcessRegistry,
     };
-    use std::time::Duration;
+    use crate::domain::settings::LogSettings;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn redacts_token_assignments() {
@@ -996,5 +1022,17 @@ mod tests {
     fn short_runtime_counts_as_crash() {
         assert!(should_count_as_crash(Duration::from_secs(3)));
         assert!(!should_count_as_crash(Duration::from_secs(20)));
+    }
+
+    #[test]
+    fn try_snapshot_returns_none_instead_of_deadlocking_when_held() {
+        let registry = ProcessRegistry::new(PathBuf::from("/tmp/frpilot-test"), LogSettings::default());
+        let _held = registry.inner.lock().unwrap();
+        let started = Instant::now();
+        assert!(registry.try_snapshot("p1").is_none());
+        assert!(
+            started.elapsed() < Duration::from_millis(50),
+            "try_snapshot must not wait on a held process mutex"
+        );
     }
 }

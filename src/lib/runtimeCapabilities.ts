@@ -58,7 +58,7 @@ function parseFrpcVersion(version: string): number | null {
   return major * 10_000 + minor * 100 + patch;
 }
 
-export type CapabilityCell = "yes" | "no" | "unknown" | "planned";
+type CapabilityCell = "yes" | "unknown" | "planned";
 
 export function runtimeFeatureSupport(
   runtime: RuntimeSummary,
@@ -77,7 +77,7 @@ export function runtimeFeatureSupport(
 
   const versionNumber = parseFrpcVersion(runtime.version);
   if (versionNumber === null) {
-    return runtime.verified ? "yes" : "unknown";
+    return "yes";
   }
 
   switch (featureId) {
@@ -97,8 +97,6 @@ export function capabilityCellLabel(cell: CapabilityCell): string {
   switch (cell) {
     case "yes":
       return "支持";
-    case "no":
-      return "不支持";
     case "planned":
       return "规划中";
     default:

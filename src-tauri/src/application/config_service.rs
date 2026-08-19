@@ -38,6 +38,14 @@ pub struct ConfigRestoreResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConfigDeleteBackupResult {
+    pub profile_id: String,
+    pub file_name: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImportTomlRequest {
     pub content: String,
     pub name: Option<String>,
@@ -335,12 +343,32 @@ pub fn finish_verify_config(
             sha256: None,
             message: verify.message,
             raw_output: verify.raw_output,
+            backup_created: false,
         });
     }
 
     let final_path = paths::profile_config_path(app_data_dir, &draft.profile_id);
     let backup_dir = paths::profile_backup_dir(app_data_dir, &draft.profile_id);
+    let mut backup_created = false;
     if final_path.exists() {
+        let existing = fs::read(&final_path).map_err(io_error)?;
+        if existing == draft.content.as_bytes() {
+            let _ = fs::remove_file(&draft.temp_path);
+            draft.temp_path = PathBuf::new();
+            let sha256 = hex::encode(Sha256::digest(draft.content.as_bytes()));
+            return Ok(ConfigVerifyResult {
+                valid: true,
+                profile_id: draft.profile_id.clone(),
+                runtime_id: draft.runtime_id.clone(),
+                runtime_version: draft.runtime_version.clone(),
+                config_path: Some(final_path.to_string_lossy().to_string()),
+                config_revision: Some(draft.profile.config_revision),
+                sha256: Some(sha256),
+                message: "configuration is valid and unchanged".into(),
+                raw_output: verify.raw_output,
+                backup_created: false,
+            });
+        }
         let backup_name = format!(
             "frpc.r{}.{}.toml",
             draft.profile.config_revision,
@@ -349,6 +377,7 @@ pub fn finish_verify_config(
         let backup_path = backup_dir.join(backup_name);
         fs::copy(&final_path, &backup_path).map_err(io_error)?;
         harden_secret_file(&backup_path)?;
+        backup_created = true;
     }
 
     fs::rename(&draft.temp_path, &final_path).map_err(io_error)?;
@@ -375,6 +404,7 @@ pub fn finish_verify_config(
         sha256: Some(sha256),
         message: verify.message,
         raw_output: verify.raw_output,
+        backup_created,
     })
 }
 
@@ -427,17 +457,7 @@ pub fn restore_config_backup(
     file_name: &str,
 ) -> AppResult<ConfigRestoreResult> {
     let mut profile = profile_service::get_profile(db, profile_id)?;
-    let safe_name = Path::new(file_name)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| AppError::Validation("invalid backup file name".into()))?;
-    if safe_name != file_name || !(safe_name.starts_with("frpc.r") && safe_name.ends_with(".toml"))
-    {
-        return Err(AppError::Validation(
-            "backup file name must look like frpc.rN.timestamp.toml".into(),
-        ));
-    }
-
+    let safe_name = validated_backup_file_name(file_name)?;
     let backup_dir = paths::profile_backup_dir(app_data_dir, profile_id);
     let backup_path = backup_dir.join(safe_name);
     if !backup_path.is_file() {
@@ -484,6 +504,45 @@ pub fn restore_config_backup(
     })
 }
 
+pub fn delete_config_backup(
+    db: &Database,
+    app_data_dir: &Path,
+    profile_id: &str,
+    file_name: &str,
+) -> AppResult<ConfigDeleteBackupResult> {
+    let _ = profile_service::get_profile(db, profile_id)?;
+    let safe_name = validated_backup_file_name(file_name)?;
+    let backup_path = paths::profile_backup_dir(app_data_dir, profile_id).join(safe_name);
+    if !backup_path.is_file() {
+        return Err(AppError::NotFound(format!(
+            "config backup not found: {safe_name}"
+        )));
+    }
+    fs::remove_file(&backup_path).map_err(io_error)?;
+    Ok(ConfigDeleteBackupResult {
+        profile_id: profile_id.to_string(),
+        file_name: safe_name.to_string(),
+        message: format!("已删除备份 {safe_name}"),
+    })
+}
+
+fn validated_backup_file_name(file_name: &str) -> AppResult<&str> {
+    let safe_name = Path::new(file_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| AppError::Validation("invalid backup file name".into()))?;
+    if safe_name != file_name || !is_backup_file_name(safe_name) {
+        return Err(AppError::Validation(
+            "backup file name must look like frpc.rN.timestamp.toml".into(),
+        ));
+    }
+    Ok(safe_name)
+}
+
+fn is_backup_file_name(name: &str) -> bool {
+    name.starts_with("frpc.r") && name.ends_with(".toml") && !name.contains("..")
+}
+
 impl Drop for VerifyDraft {
     fn drop(&mut self) {
         if self.temp_path.exists() {
@@ -525,4 +584,132 @@ fn load_token(
 
 fn io_error(error: std::io::Error) -> AppError {
     AppError::Internal(format!("filesystem error: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::profile::{CreateProfileRequest, RuntimePolicy};
+    use crate::frpc::config_validator::VerifyOutput;
+    use crate::infrastructure::credentials::MemoryCredentialStore;
+    use tempfile::tempdir;
+
+    fn create_test_profile(db: &Database, credentials: &MemoryCredentialStore) -> ServerProfile {
+        profile_service::create_profile(
+            db,
+            credentials,
+            CreateProfileRequest {
+                name: "Test".into(),
+                server_addr: "127.0.0.1".into(),
+                server_port: 7000,
+                token: Some("secret".into()),
+                runtime_policy: RuntimePolicy::Recommended,
+                runtime_id: None,
+                auto_start: false,
+                start_delay_seconds: 0,
+                connect_timeout_seconds: 10,
+                reconnect_enabled: true,
+                note: None,
+            },
+        )
+        .unwrap()
+    }
+
+    fn draft_for(
+        profile: &ServerProfile,
+        app_data_dir: &Path,
+        content: &str,
+    ) -> VerifyDraft {
+        let profile_dir = paths::profile_dir(app_data_dir, &profile.id);
+        fs::create_dir_all(&profile_dir).unwrap();
+        fs::create_dir_all(paths::profile_backup_dir(app_data_dir, &profile.id)).unwrap();
+        let temp_path = profile_dir.join("frpc.verify.test.toml");
+        fs::write(&temp_path, content).unwrap();
+        VerifyDraft {
+            profile_id: profile.id.clone(),
+            profile: profile.clone(),
+            runtime_id: "rt-1".into(),
+            runtime_version: "0.70.1".into(),
+            runtime_path: PathBuf::from("/tmp/frpc"),
+            temp_path,
+            content: content.to_string(),
+        }
+    }
+
+    fn valid_verify() -> VerifyOutput {
+        VerifyOutput {
+            valid: true,
+            message: "ok".into(),
+            raw_output: String::new(),
+        }
+    }
+
+    #[test]
+    fn rejects_backup_names_outside_backup_dir() {
+        assert!(validated_backup_file_name("../frpc.r1.x.toml").is_err());
+        assert!(validated_backup_file_name("frpc.r1.20260101000000.toml").is_ok());
+        assert!(validated_backup_file_name("notes.txt").is_err());
+    }
+
+    #[test]
+    fn unchanged_config_does_not_create_backup_or_bump_revision() {
+        let db = Database::open_in_memory().unwrap();
+        let credentials = MemoryCredentialStore::new();
+        let profile = create_test_profile(&db, &credentials);
+        let root = tempdir().unwrap();
+        let content = "serverAddr = \"127.0.0.1\"\n";
+        let config_path = paths::profile_config_path(root.path(), &profile.id);
+        fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        fs::write(&config_path, content).unwrap();
+
+        let result = finish_verify_config(
+            &db,
+            root.path(),
+            draft_for(&profile, root.path(), content),
+            valid_verify(),
+        )
+        .unwrap();
+
+        assert!(result.valid);
+        assert!(!result.backup_created);
+        assert_eq!(result.config_revision, Some(0));
+        let backups = list_config_backups(&db, root.path(), &profile.id).unwrap();
+        assert!(backups.is_empty());
+    }
+
+    #[test]
+    fn changed_config_creates_backup_and_delete_removes_it() {
+        let db = Database::open_in_memory().unwrap();
+        let credentials = MemoryCredentialStore::new();
+        let profile = create_test_profile(&db, &credentials);
+        let root = tempdir().unwrap();
+        let config_path = paths::profile_config_path(root.path(), &profile.id);
+        fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        fs::write(&config_path, "old = 1\n").unwrap();
+
+        let result = finish_verify_config(
+            &db,
+            root.path(),
+            draft_for(&profile, root.path(), "new = 2\n"),
+            valid_verify(),
+        )
+        .unwrap();
+
+        assert!(result.backup_created);
+        assert_eq!(result.config_revision, Some(1));
+        let backups = list_config_backups(&db, root.path(), &profile.id).unwrap();
+        assert_eq!(backups.len(), 1);
+
+        let deleted = delete_config_backup(
+            &db,
+            root.path(),
+            &profile.id,
+            &backups[0].file_name,
+        )
+        .unwrap();
+        assert!(deleted.message.contains("已删除"));
+        assert!(list_config_backups(&db, root.path(), &profile.id)
+            .unwrap()
+            .is_empty());
+    }
 }

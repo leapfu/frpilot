@@ -1,11 +1,6 @@
 import { Check, Download, HardDrive, Plus, RefreshCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { runtimeSourceLabels } from "../lib/format";
 import type { DiscoveredSystemRuntime, RuntimeSummary } from "../types/domain";
-
-const sourceLabels: Record<RuntimeSummary["source"], string> = {
-  bundled: "内置",
-  official: "官方",
-  custom: "自定义",
-};
 
 const sourceHintLabels: Record<string, string> = {
   path: "PATH",
@@ -216,7 +211,7 @@ export function RuntimePanel({
                 </span>
                 <span>
                   <span className={`source-chip source-${runtime.source}`}>
-                    {sourceLabels[runtime.source]}
+                    {runtimeSourceLabels[runtime.source]}
                   </span>
                 </span>
                 <span className="runtime-environment">

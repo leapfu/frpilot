@@ -29,33 +29,37 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
             let id = event.id().as_ref();
             match id {
                 "show" => show_main_window(app),
-                "start_all" => {
-                    if let Some(state) = app.try_state::<AppState>() {
-                        if let Ok(db) = state.db.lock() {
-                            let _ = crate::application::connection_service::start_all_profiles(
-                                app,
-                                &db,
-                                state.credentials.as_ref(),
-                                &state.app_data_dir,
-                                &state.processes,
-                            );
-                        }
-                        refresh_tray(app);
-                    }
-                }
-                "stop_all" => {
-                    if let Some(state) = app.try_state::<AppState>() {
-                        if let Ok(db) = state.db.lock() {
-                            let _ = crate::application::connection_service::stop_all_profiles(
-                                app,
-                                &db,
-                                &state.app_data_dir,
-                                &state.processes,
-                            );
-                        }
-                        refresh_tray(app);
-                    }
-                }
+                "start_all" => spawn_tray_job(app, |app, state| {
+                    // Open a short-lived DB connection so we never hold AppState.db
+                    // across frpc verify / process start (those emit tray refresh).
+                    let Ok(db) = crate::infrastructure::database::Database::open(
+                        &state.app_data_dir.join("frpilot.db"),
+                    ) else {
+                        return;
+                    };
+                    let _ = crate::application::connection_service::start_all_profiles(
+                        app,
+                        &db,
+                        state.credentials.as_ref(),
+                        &state.app_data_dir,
+                        &state.processes,
+                    );
+                    refresh_tray(app);
+                }),
+                "stop_all" => spawn_tray_job(app, |app, state| {
+                    let Ok(db) = crate::infrastructure::database::Database::open(
+                        &state.app_data_dir.join("frpilot.db"),
+                    ) else {
+                        return;
+                    };
+                    let _ = crate::application::connection_service::stop_all_profiles(
+                        app,
+                        &db,
+                        &state.app_data_dir,
+                        &state.processes,
+                    );
+                    refresh_tray(app);
+                }),
                 "quit" => quit_application(app),
                 other if other.starts_with("open:") => {
                     let profile_id = &other["open:".len()..];
@@ -63,35 +67,38 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
                     let _ = app.emit("app://open-profile", profile_id.to_string());
                 }
                 other if other.starts_with("toggle:") => {
-                    let profile_id = &other["toggle:".len()..];
-                    if let Some(state) = app.try_state::<AppState>() {
-                        let snapshot = state.processes.snapshot(profile_id);
-                        if let Ok(db) = state.db.lock() {
-                            let _ = if matches!(
-                                snapshot.state,
-                                ProcessState::Running
-                                    | ProcessState::Starting
-                                    | ProcessState::Reconnecting
-                            ) {
-                                crate::application::connection_service::stop_profile(
-                                    app,
-                                    &state.app_data_dir,
-                                    &state.processes,
-                                    profile_id,
-                                )
-                            } else {
-                                crate::application::connection_service::start_profile(
-                                    app,
-                                    &db,
-                                    state.credentials.as_ref(),
-                                    &state.app_data_dir,
-                                    &state.processes,
-                                    profile_id,
-                                )
+                    let profile_id = other["toggle:".len()..].to_string();
+                    spawn_tray_job(app, move |app, state| {
+                        let snapshot = state.processes.snapshot(&profile_id);
+                        if matches!(
+                            snapshot.state,
+                            ProcessState::Running
+                                | ProcessState::Starting
+                                | ProcessState::Reconnecting
+                        ) {
+                            let _ = crate::application::connection_service::stop_profile(
+                                app,
+                                &state.app_data_dir,
+                                &state.processes,
+                                &profile_id,
+                            );
+                        } else {
+                            let Ok(db) = crate::infrastructure::database::Database::open(
+                                &state.app_data_dir.join("frpilot.db"),
+                            ) else {
+                                return;
                             };
+                            let _ = crate::application::connection_service::start_profile(
+                                app,
+                                &db,
+                                state.credentials.as_ref(),
+                                &state.app_data_dir,
+                                &state.processes,
+                                &profile_id,
+                            );
                         }
                         refresh_tray(app);
-                    }
+                    });
                 }
                 _ => {}
             }
@@ -132,10 +139,6 @@ pub fn quit_application(app: &AppHandle) {
     app.exit(0);
 }
 
-pub fn refresh_tray_tooltip(app: &AppHandle) {
-    refresh_tray(app);
-}
-
 pub fn refresh_tray(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id("main-tray") {
         let _ = tray.set_tooltip(Some(tray_tooltip(app)));
@@ -171,11 +174,24 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(app, &items)
 }
 
+fn spawn_tray_job<F>(app: &AppHandle, job: F)
+where
+    F: FnOnce(&AppHandle, &AppState) + Send + 'static,
+{
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(state) = app.try_state::<AppState>() {
+            job(&app, &state);
+        }
+    });
+}
+
 fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>>> {
     let Some(state) = app.try_state::<AppState>() else {
         return Ok(Vec::new());
     };
-    let Ok(db) = state.db.lock() else {
+    // Must not wait: connection start holds this mutex and then refreshes the tray.
+    let Some(db) = crate::commands::try_lock_db(&state) else {
         return Ok(Vec::new());
     };
     let Ok(profiles) = profile_repo::list_active(db.connection()) else {
@@ -184,7 +200,10 @@ fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>
 
     let mut items = Vec::new();
     for profile in profiles.into_iter().take(8) {
-        let snapshot = state.processes.snapshot(&profile.id);
+        let snapshot = state
+            .processes
+            .try_snapshot(&profile.id)
+            .unwrap_or_else(|| crate::domain::connection::ConnectionSnapshot::stopped(&profile.id));
         let marker = match snapshot.state {
             ProcessState::Running => "●",
             ProcessState::Reconnecting | ProcessState::Starting => "◌",
@@ -222,7 +241,7 @@ fn tray_tooltip(app: &AppHandle) -> String {
     let Some(state) = app.try_state::<AppState>() else {
         return "Frpilot".into();
     };
-    let snapshots = state.processes.snapshots();
+    let snapshots = state.processes.try_snapshots().unwrap_or_default();
     let running = snapshots
         .iter()
         .filter(|item| {

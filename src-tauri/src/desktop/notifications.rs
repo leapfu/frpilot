@@ -49,7 +49,8 @@ pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) 
 }
 
 fn profile_display_name(state: &AppState, profile_id: &str) -> String {
-    let Ok(db) = state.db.lock() else {
+    // try_lock: connection start emits notifications while it may still hold AppState.db.
+    let Some(db) = crate::commands::try_lock_db(state) else {
         return profile_id.to_string();
     };
     crate::application::profile_service::get_profile(&db, profile_id)
