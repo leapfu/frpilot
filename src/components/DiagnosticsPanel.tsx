@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, Stethoscope } from "lucide-react";
 import { CapabilityMatrix } from "./CapabilityMatrix";
 import { DiagnosticsCheckList } from "./DiagnosticsCheckList";
@@ -14,6 +14,8 @@ interface DiagnosticsPanelProps {
   runtimes: RuntimeSummary[];
   liveMode: boolean;
   onOpenProfile: (profile: ServerProfileSummary) => void;
+  onOpenRuntimes?: () => void;
+  onOpenLogs?: () => void;
   onError: (message: string) => void;
 }
 
@@ -22,6 +24,8 @@ export function DiagnosticsPanel({
   runtimes,
   liveMode,
   onOpenProfile,
+  onOpenRuntimes,
+  onOpenLogs,
   onError,
 }: DiagnosticsPanelProps) {
   const [profileId, setProfileId] = useState(profiles[0]?.id ?? "");
@@ -44,6 +48,26 @@ export function DiagnosticsPanel({
 
   const failCount = report?.checks.filter((check) => check.status === "fail").length ?? 0;
   const warnCount = report?.checks.filter((check) => check.status === "warn").length ?? 0;
+
+  const nextSteps = useMemo(() => {
+    if (!report) {
+      return [];
+    }
+    const seen = new Set<string>();
+    const steps: string[] = [];
+    for (const check of report.checks) {
+      if (check.status !== "fail" && check.status !== "warn") {
+        continue;
+      }
+      const hint = check.fixHint?.trim();
+      if (!hint || seen.has(hint)) {
+        continue;
+      }
+      seen.add(hint);
+      steps.push(hint);
+    }
+    return steps;
+  }, [report]);
 
   async function handleRun() {
     if (!profileId || !isTauri()) {
@@ -133,6 +157,46 @@ export function DiagnosticsPanel({
                   <span>
                     完成于 {new Date(report.finishedAt).toLocaleString()}
                   </span>
+                </div>
+              </div>
+            )}
+
+            {report && nextSteps.length > 0 && (
+              <div className="diagnostics-next-steps" role="region" aria-label="建议下一步">
+                <strong>建议下一步</strong>
+                <ol>
+                  {nextSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <div className="heading-actions">
+                  {selectedProfile && (
+                    <button
+                      type="button"
+                      className="secondary-button compact"
+                      onClick={() => onOpenProfile(selectedProfile)}
+                    >
+                      编辑服务器
+                    </button>
+                  )}
+                  {onOpenRuntimes && (
+                    <button
+                      type="button"
+                      className="secondary-button compact"
+                      onClick={onOpenRuntimes}
+                    >
+                      去运行时
+                    </button>
+                  )}
+                  {onOpenLogs && (
+                    <button
+                      type="button"
+                      className="secondary-button compact"
+                      onClick={onOpenLogs}
+                    >
+                      查看日志
+                    </button>
+                  )}
                 </div>
               </div>
             )}

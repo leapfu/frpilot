@@ -1455,7 +1455,11 @@ function App() {
           )}
 
           {activeNavigation === "logs" && (
-            <LogsPanel profiles={profiles} liveMode={liveMode} />
+            <LogsPanel
+              profiles={profiles}
+              liveMode={liveMode}
+              defaultMinLevel={appSettings.logs.level}
+            />
           )}
 
           {activeNavigation === "diagnostics" && (
@@ -1464,6 +1468,8 @@ function App() {
               runtimes={runtimeList}
               liveMode={liveMode}
               onOpenProfile={(profile) => setSelectedProfile(profile)}
+              onOpenRuntimes={() => setActiveNavigation("runtimes")}
+              onOpenLogs={() => setActiveNavigation("logs")}
               onError={setActionError}
             />
           )}
@@ -1472,6 +1478,7 @@ function App() {
             <RuntimePanel
               runtimes={runtimeList}
               discovered={discoveredRuntimes}
+              officialBusy={showOfficialReleases}
               discovering={discoveringRuntimes}
               scanMessage={scanMessage}
               importingPath={importingRuntimePath}
@@ -1659,6 +1666,29 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
+                    <strong>日志最低级别</strong>
+                    <span>日志页默认只显示该级别及以上的条目</span>
+                  </div>
+                  <select
+                    value={appSettings.logs.level}
+                    aria-label="日志最低级别"
+                    onChange={(event) =>
+                      void patchSettings({
+                        logs: {
+                          ...appSettings.logs,
+                          level: event.target.value,
+                        },
+                      })
+                    }
+                  >
+                    <option value="debug">DEBUG+</option>
+                    <option value="info">INFO+</option>
+                    <option value="warn">WARN+</option>
+                    <option value="error">ERROR</option>
+                  </select>
+                </label>
+                <label className="settings-row">
+                  <div>
                     <strong>日志保留天数</strong>
                     <span>超过天数的磁盘日志会被清理</span>
                   </div>
@@ -1764,16 +1794,15 @@ function App() {
                     {folderBusy ? "打开中…" : "打开文件夹"}
                   </button>
                 </div>
-                <label className="settings-row">
+                <div className="settings-row">
                   <div>
                     <strong>界面语言</strong>
-                    <span>当前仅中文界面</span>
+                    <span>当前仅简体中文；英文界面将在后续版本提供</span>
                   </div>
-                  <select defaultValue="zh-CN" aria-label="界面语言" disabled>
-                    <option value="zh-CN">简体中文</option>
-                    <option value="en-US">English</option>
-                  </select>
-                </label>
+                  <span className="settings-static-value" aria-label="界面语言">
+                    简体中文
+                  </span>
+                </div>
               </div>
             </section>
           )}

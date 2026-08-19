@@ -60,9 +60,8 @@ fn open_app_data_dir(app: tauri::AppHandle) -> AppResult<String> {
         .try_state::<commands::AppState>()
         .ok_or_else(|| AppError::Internal("app state unavailable".into()))?;
     let path = state.app_data_dir.clone();
-    std::fs::create_dir_all(&path).map_err(|error| {
-        AppError::Internal(format!("failed to create app data dir: {error}"))
-    })?;
+    std::fs::create_dir_all(&path)
+        .map_err(|error| AppError::Internal(format!("failed to create app data dir: {error}")))?;
     let reveal = path.clone();
     // Finder/NSWorkspace must run on the UI thread. Do not wait here — waiting
     // on the main thread would deadlock the event loop and look like a no-op.

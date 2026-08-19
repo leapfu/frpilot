@@ -2,9 +2,7 @@ use tauri::State;
 
 use crate::application::proxy_service;
 use crate::commands::{lock_db, AppState};
-use crate::domain::proxy::{
-    CreateProxyRequest, ProxyRecord, UpdateProxyRequest,
-};
+use crate::domain::proxy::{CreateProxyRequest, ProxyRecord, UpdateProxyRequest};
 use crate::error::AppResult;
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
 import { previewImportToml } from "../lib/tauri";
+import { useEscapeKey } from "../lib/useEscapeKey";
 import type { ImportTomlPreview, RuntimePolicy, RuntimeSummary } from "../types/domain";
 
 interface ImportTomlModalProps {
@@ -24,6 +25,7 @@ export function ImportTomlModal({
   onClose,
   onSubmit,
 }: ImportTomlModalProps) {
+  useEscapeKey(!busy, onClose);
   const [content, setContent] = useState("");
   const [name, setName] = useState("");
   const [applyToken, setApplyToken] = useState(true);

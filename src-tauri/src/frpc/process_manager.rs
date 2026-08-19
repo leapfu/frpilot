@@ -115,9 +115,7 @@ impl ProcessRegistry {
         Some(guard.values().map(ManagedProcess::to_snapshot).collect())
     }
 
-    fn try_inner(
-        &self,
-    ) -> Option<std::sync::MutexGuard<'_, HashMap<String, ManagedProcess>>> {
+    fn try_inner(&self) -> Option<std::sync::MutexGuard<'_, HashMap<String, ManagedProcess>>> {
         match self.inner.try_lock() {
             Ok(guard) => Some(guard),
             Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
@@ -1026,7 +1024,8 @@ mod tests {
 
     #[test]
     fn try_snapshot_returns_none_instead_of_deadlocking_when_held() {
-        let registry = ProcessRegistry::new(PathBuf::from("/tmp/frpilot-test"), LogSettings::default());
+        let registry =
+            ProcessRegistry::new(PathBuf::from("/tmp/frpilot-test"), LogSettings::default());
         let _held = registry.inner.lock().unwrap();
         let started = Instant::now();
         assert!(registry.try_snapshot("p1").is_none());

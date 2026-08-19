@@ -33,10 +33,7 @@ pub struct PreparedLaunch {
     pub server_endpoint: String,
 }
 
-pub fn already_active(
-    processes: &ProcessRegistry,
-    profile_id: &str,
-) -> Option<ConnectionSnapshot> {
+pub fn already_active(processes: &ProcessRegistry, profile_id: &str) -> Option<ConnectionSnapshot> {
     let current = processes.snapshot(profile_id);
     if matches!(
         current.state,
@@ -75,8 +72,7 @@ pub fn finish_start_config(
     let runtime_path = prepared.draft.runtime_path.clone();
     let reconnect_enabled = prepared.reconnect_enabled;
     let server_endpoint = prepared.server_endpoint;
-    let result =
-        config_service::finish_verify_config(db, app_data_dir, prepared.draft, verify)?;
+    let result = config_service::finish_verify_config(db, app_data_dir, prepared.draft, verify)?;
     if !result.valid {
         return Err(AppError::Validation(format!(
             "config verification failed: {}",

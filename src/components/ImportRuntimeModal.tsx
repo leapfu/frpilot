@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
+import { useEscapeKey } from "../lib/useEscapeKey";
 
 interface ImportRuntimeModalProps {
   busy?: boolean;
@@ -14,6 +15,7 @@ export function ImportRuntimeModal({
   onClose,
   onSubmit,
 }: ImportRuntimeModalProps) {
+  useEscapeKey(!busy, onClose);
   const [path, setPath] = useState("");
 
   async function handleSubmit(event: FormEvent) {

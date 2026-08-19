@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { RuntimePolicy, RuntimeSummary, ServerProfile } from "../types/domain";
+import { useEscapeKey } from "../lib/useEscapeKey";
 
 export interface EditServerInput {
   name: string;
@@ -34,6 +35,7 @@ export function EditServerModal({
   onSubmit,
   onDelete,
 }: EditServerModalProps) {
+  useEscapeKey(!busy, onClose);
   const [name, setName] = useState(profile.name);
   const [serverAddr, setServerAddr] = useState(profile.serverAddr);
   const [serverPort, setServerPort] = useState(String(profile.serverPort));

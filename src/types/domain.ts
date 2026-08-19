@@ -357,6 +357,7 @@ export interface NotificationSettings {
   connected: boolean;
   disconnected: boolean;
   authFailed: boolean;
+  /** 预留给自动更新通知；当前无发送逻辑，设置页不暴露 */
   updateAvailable: boolean;
 }
 

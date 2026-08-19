@@ -1728,6 +1728,13 @@ input[type="number"]::-webkit-inner-spin-button {
   padding-right: 32px;
 }
 
+.settings-static-value {
+  justify-self: end;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .settings-row input.settings-number {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1832,11 +1839,40 @@ input[type="number"]::-webkit-inner-spin-button {
   line-height: 1.45;
 }
 
+.release-loading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  color: var(--status-starting-fg);
+  background: var(--status-starting-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.release-loading strong {
+  display: block;
+  font-size: 14px;
+}
+
+.release-loading p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .release-table {
   overflow: hidden;
   background: var(--hover-row);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+.release-table-busy {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .release-row {
@@ -2092,6 +2128,32 @@ input[type="number"]::-webkit-inner-spin-button {
 .diagnostics-summary span {
   color: var(--muted);
   font-size: 11px;
+}
+
+.diagnostics-next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.diagnostics-next-steps strong {
+  font-size: 13px;
+}
+
+.diagnostics-next-steps ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.diagnostics-next-steps .heading-actions {
+  flex-wrap: wrap;
 }
 
 .capability-matrix-wrap {

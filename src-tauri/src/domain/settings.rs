@@ -14,6 +14,7 @@ pub struct NotificationSettings {
     pub connected: bool,
     pub disconnected: bool,
     pub auth_failed: bool,
+    /// Reserved for client auto-update (Batch 3). Kept for settings.json compatibility.
     pub update_available: bool,
 }
 

@@ -71,34 +71,6 @@ CREATE TABLE credential_references (
     updated_at TEXT NOT NULL
 );
 
-CREATE TABLE config_revisions (
-    id TEXT PRIMARY KEY NOT NULL,
-    profile_id TEXT NOT NULL,
-    revision INTEGER NOT NULL,
-    runtime_id TEXT NOT NULL,
-    file_path TEXT NOT NULL,
-    sha256 TEXT NOT NULL,
-    validation_state TEXT NOT NULL,
-    created_reason TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    keep INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (profile_id) REFERENCES profiles(id)
-);
-
-CREATE TABLE connection_sessions (
-    id TEXT PRIMARY KEY NOT NULL,
-    profile_id TEXT NOT NULL,
-    runtime_id TEXT NOT NULL,
-    config_revision INTEGER NOT NULL,
-    process_id INTEGER,
-    started_at TEXT NOT NULL,
-    ended_at TEXT,
-    end_reason TEXT,
-    exit_code INTEGER,
-    last_error_code TEXT,
-    FOREIGN KEY (profile_id) REFERENCES profiles(id)
-);
-
 CREATE TABLE app_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     schema_version INTEGER NOT NULL,
@@ -141,6 +113,18 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         )?;
     }
 
+    // Reserved tables from early schema; no application code reads/writes them.
+    if current < 3 {
+        apply_version(
+            conn,
+            3,
+            "
+            DROP TABLE IF EXISTS connection_sessions;
+            DROP TABLE IF EXISTS config_revisions;
+            ",
+        )?;
+    }
+
     Ok(())
 }
 
@@ -171,11 +155,20 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
 
         let profile_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM profiles", [], |row| row.get(0))
             .unwrap();
         assert_eq!(profile_count, 0);
+
+        let dropped: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('connection_sessions', 'config_revisions')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(dropped, 0);
     }
 }

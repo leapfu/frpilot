@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
 import type { RuntimePolicy, RuntimeSummary } from "../types/domain";
+import { useEscapeKey } from "../lib/useEscapeKey";
 
 interface AddServerModalProps {
   busy?: boolean;
@@ -24,6 +25,7 @@ export function AddServerModal({
   onClose,
   onSubmit,
 }: AddServerModalProps) {
+  useEscapeKey(!busy, onClose);
   const [name, setName] = useState("");
   const [serverAddr, setServerAddr] = useState("");
   const [serverPort, setServerPort] = useState("7000");

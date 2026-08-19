@@ -2,20 +2,49 @@ import { useEffect, useMemo, useState } from "react";
 import { useLogStore } from "../lib/logStore";
 import type { ServerProfileSummary } from "../types/domain";
 
+type LevelFilter = "all" | "debug" | "info" | "warn" | "error";
+
 interface LogsPanelProps {
   profiles: ServerProfileSummary[];
   liveMode: boolean;
+  /** 来自设置的默认最低级别 */
+  defaultMinLevel?: string;
 }
 
-export function LogsPanel({ profiles, liveMode }: LogsPanelProps) {
+function normalizeLevelFilter(level: string | undefined): LevelFilter {
+  switch ((level ?? "info").toLowerCase()) {
+    case "all":
+      return "all";
+    case "debug":
+    case "trace":
+      return "debug";
+    case "warn":
+    case "warning":
+      return "warn";
+    case "error":
+      return "error";
+    default:
+      return "info";
+  }
+}
+
+export function LogsPanel({
+  profiles,
+  liveMode,
+  defaultMinLevel = "info",
+}: LogsPanelProps) {
   const logs = useLogStore();
   const [profileFilter, setProfileFilter] = useState("all");
-  const [levelFilter, setLevelFilter] = useState<"all" | "info" | "warn" | "error">(
-    "info",
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>(() =>
+    normalizeLevelFilter(defaultMinLevel),
   );
   const [search, setSearch] = useState("");
   const [paused, setPaused] = useState(false);
   const [frozenLogs, setFrozenLogs] = useState(logs);
+
+  useEffect(() => {
+    setLevelFilter(normalizeLevelFilter(defaultMinLevel));
+  }, [defaultMinLevel]);
 
   useEffect(() => {
     if (!paused) {
@@ -37,11 +66,14 @@ export function LogsPanel({ profiles, liveMode }: LogsPanelProps) {
   const levelRank = (level: string) => {
     switch (level.toUpperCase()) {
       case "ERROR":
-        return 3;
+        return 4;
       case "WARN":
       case "WARNING":
-        return 2;
+        return 3;
       case "INFO":
+        return 2;
+      case "DEBUG":
+      case "TRACE":
         return 1;
       default:
         return 0;
@@ -51,12 +83,14 @@ export function LogsPanel({ profiles, liveMode }: LogsPanelProps) {
   const sourceLogs = paused ? frozenLogs : logs;
   const minRank =
     levelFilter === "error"
-      ? 3
+      ? 4
       : levelFilter === "warn"
-        ? 2
+        ? 3
         : levelFilter === "info"
-          ? 1
-          : 0;
+          ? 2
+          : levelFilter === "debug"
+            ? 1
+            : 0;
   const keyword = search.trim().toLowerCase();
 
   const filtered = useMemo(
@@ -123,10 +157,11 @@ export function LogsPanel({ profiles, liveMode }: LogsPanelProps) {
             value={levelFilter}
             aria-label="按等级筛选日志"
             onChange={(event) =>
-              setLevelFilter(event.target.value as "all" | "info" | "warn" | "error")
+              setLevelFilter(event.target.value as LevelFilter)
             }
           >
             <option value="all">全部</option>
+            <option value="debug">DEBUG+</option>
             <option value="info">INFO+</option>
             <option value="warn">WARN+</option>
             <option value="error">ERROR</option>

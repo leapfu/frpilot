@@ -1,4 +1,13 @@
-import { Check, Download, HardDrive, Plus, RefreshCcw, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Check,
+  Download,
+  HardDrive,
+  LoaderCircle,
+  Plus,
+  RefreshCcw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { runtimeSourceLabels } from "../lib/format";
 import type { DiscoveredSystemRuntime, RuntimeSummary } from "../types/domain";
 
@@ -24,6 +33,7 @@ export function RuntimePanel({
   error = null,
   onImport,
   onBrowseOfficial,
+  officialBusy = false,
   onRefreshDiscovered,
   onBrowseFolder,
   onImportDiscovered,
@@ -39,6 +49,8 @@ export function RuntimePanel({
   error?: string | null;
   onImport?: () => void;
   onBrowseOfficial?: () => void;
+  /** 官方列表面板已打开（拉取可能较慢） */
+  officialBusy?: boolean;
   onRefreshDiscovered?: () => void;
   onBrowseFolder?: () => void;
   onImportDiscovered?: (path: string) => void;
@@ -78,9 +90,19 @@ export function RuntimePanel({
             <Plus size={16} />
             导入自定义版本
           </button>
-          <button className="primary-button" type="button" onClick={onBrowseOfficial}>
-            <Download size={16} />
-            获取官方版本
+          <button
+            className="primary-button"
+            type="button"
+            onClick={onBrowseOfficial}
+            disabled={officialBusy}
+            aria-busy={officialBusy}
+          >
+            {officialBusy ? (
+              <LoaderCircle size={16} className="icon-spin" />
+            ) : (
+              <Download size={16} />
+            )}
+            {officialBusy ? "正在打开官方列表…" : "获取官方版本"}
           </button>
         </div>
       </div>

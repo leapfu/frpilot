@@ -138,12 +138,7 @@ pub async fn stop_all_profiles(
         let mut succeeded = Vec::new();
         let mut failed = Vec::new();
         for profile in profiles {
-            match connection_service::stop_profile(
-                &app,
-                &app_data_dir,
-                &processes,
-                &profile.id,
-            ) {
+            match connection_service::stop_profile(&app, &app_data_dir, &processes, &profile.id) {
                 Ok(snapshot) => succeeded.push(snapshot),
                 Err(error) => failed.push(BatchFailure {
                     profile_id: profile.id,

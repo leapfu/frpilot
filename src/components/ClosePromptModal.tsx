@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useEscapeKey } from "../lib/useEscapeKey";
 
 interface ClosePromptModalProps {
   onMinimize: () => void;
@@ -11,6 +12,7 @@ export function ClosePromptModal({
   onQuit,
   onCancel,
 }: ClosePromptModalProps) {
+  useEscapeKey(true, onCancel);
   return (
     <div className="drawer-layer modal-layer" role="presentation">
       <button

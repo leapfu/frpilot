@@ -13,6 +13,7 @@ import {
   verifyAndSaveProfileConfig,
 } from "../lib/tauri";
 import { runtimeSourceLabels } from "../lib/format";
+import { useEscapeKey } from "../lib/useEscapeKey";
 import type {
   ConfigBackupInfo,
   ConfigPreview,
@@ -41,6 +42,7 @@ export function ProfileDetailDrawer({
   onEditTunnel,
   onViewLogs,
 }: ProfileDetailDrawerProps) {
+  useEscapeKey(true, onClose);
   const [proxies, setProxies] = useState<ProxyRecord[]>([]);
   const [preview, setPreview] = useState<ConfigPreview | null>(null);
   const [verifyResult, setVerifyResult] = useState<ConfigVerifyResult | null>(

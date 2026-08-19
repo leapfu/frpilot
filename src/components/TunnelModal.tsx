@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { checkLocalPort, isTauri } from "../lib/tauri";
+import { useEscapeKey } from "../lib/useEscapeKey";
 import type { ProxyType } from "../types/domain";
 
 export interface TunnelFormInput {
@@ -40,6 +41,7 @@ export function TunnelModal({
   onSubmit,
   onDelete,
 }: TunnelModalProps) {
+  useEscapeKey(!busy, onClose);
   const [name, setName] = useState(initial?.name ?? "");
   const [proxyType, setProxyType] = useState<ProxyType>(initial?.type ?? "tcp");
   const [localIp, setLocalIp] = useState(initial?.localIp ?? "127.0.0.1");

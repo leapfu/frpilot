@@ -615,11 +615,7 @@ mod tests {
         .unwrap()
     }
 
-    fn draft_for(
-        profile: &ServerProfile,
-        app_data_dir: &Path,
-        content: &str,
-    ) -> VerifyDraft {
+    fn draft_for(profile: &ServerProfile, app_data_dir: &Path, content: &str) -> VerifyDraft {
         let profile_dir = paths::profile_dir(app_data_dir, &profile.id);
         fs::create_dir_all(&profile_dir).unwrap();
         fs::create_dir_all(paths::profile_backup_dir(app_data_dir, &profile.id)).unwrap();
@@ -700,13 +696,8 @@ mod tests {
         let backups = list_config_backups(&db, root.path(), &profile.id).unwrap();
         assert_eq!(backups.len(), 1);
 
-        let deleted = delete_config_backup(
-            &db,
-            root.path(),
-            &profile.id,
-            &backups[0].file_name,
-        )
-        .unwrap();
+        let deleted =
+            delete_config_backup(&db, root.path(), &profile.id, &backups[0].file_name).unwrap();
         assert!(deleted.message.contains("已删除"));
         assert!(list_config_backups(&db, root.path(), &profile.id)
             .unwrap()

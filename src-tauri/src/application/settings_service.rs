@@ -46,8 +46,9 @@ pub fn update_settings(
         settings.notifications = notifications;
     }
     if let Some(logs) = request.logs {
+        let level = normalize_log_level(&logs.level)?;
         settings.logs = LogSettings {
-            level: logs.level,
+            level,
             retention_days: logs.retention_days.clamp(1, 365),
             max_file_size_mb: logs.max_file_size_mb.clamp(1, 512),
             max_files_per_profile: logs.max_files_per_profile.clamp(1, 50),
@@ -55,6 +56,17 @@ pub fn update_settings(
     }
     settings_store::save(app_data_dir, &settings)?;
     Ok(settings)
+}
+
+fn normalize_log_level(level: &str) -> AppResult<String> {
+    let normalized = level.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "debug" | "info" | "warn" | "error" => Ok(normalized),
+        "warning" => Ok("warn".into()),
+        _ => Err(AppError::Validation(
+            "logs.level must be debug, info, warn, or error".into(),
+        )),
+    }
 }
 
 pub fn apply_autostart_preference(app: &AppHandle, enabled: bool) -> AppResult<()> {
