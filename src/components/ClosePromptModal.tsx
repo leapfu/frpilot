@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useT } from "../i18n";
 import { useEscapeKey } from "../lib/useEscapeKey";
 
 interface ClosePromptModalProps {
@@ -12,13 +13,14 @@ export function ClosePromptModal({
   onQuit,
   onCancel,
 }: ClosePromptModalProps) {
+  const t = useT();
   useEscapeKey(true, onCancel);
   return (
     <div className="drawer-layer modal-layer" role="presentation">
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="取消关闭"
+        aria-label={t("modal.closePrompt.cancelCloseAria")}
         onClick={onCancel}
       />
       <div
@@ -31,27 +33,27 @@ export function ClosePromptModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">CLOSE WINDOW</span>
-            <h2>关闭主窗口</h2>
-            <p>可以选择继续在托盘后台运行，或停止全部连接并退出。</p>
+            <h2>{t("modal.closePrompt.title")}</h2>
+            <p>{t("modal.closePrompt.body")}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onCancel}
-            aria-label="取消"
+            aria-label={t("common.cancel")}
           >
             <X size={18} />
           </button>
         </div>
         <div className="drawer-footer drawer-footer-wrap">
           <button className="secondary-button" type="button" onClick={onCancel}>
-            取消
+            {t("common.cancel")}
           </button>
           <button className="ghost-button" type="button" onClick={onMinimize}>
-            最小化到托盘
+            {t("modal.closePrompt.minimize")}
           </button>
           <button className="primary-button" type="button" onClick={onQuit}>
-            退出应用
+            {t("modal.closePrompt.quit")}
           </button>
         </div>
       </div>

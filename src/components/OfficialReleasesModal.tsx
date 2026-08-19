@@ -3,6 +3,7 @@ import { Download, LoaderCircle, RefreshCcw, X } from "lucide-react";
 import { downloadOfficialRuntime, listOfficialReleases } from "../lib/tauri";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import type { OfficialCatalog, OfficialRelease } from "../types/domain";
+import { useT } from "../i18n";
 
 interface OfficialReleasesModalProps {
   onClose: () => void;
@@ -19,6 +20,7 @@ export function OfficialReleasesModal({
   onClose,
   onInstalled,
 }: OfficialReleasesModalProps) {
+  const t = useT();
   const [catalog, setCatalog] = useState<OfficialCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -60,10 +62,10 @@ export function OfficialReleasesModal({
   async function handleDownload(release: OfficialRelease) {
     setBusyVersion(release.version);
     setError(null);
-    setProgress(`正在下载并安装 v${release.version}…`);
+    setProgress(t("modal.officialReleases.downloading", { version: release.version }));
     try {
       await downloadOfficialRuntime(release.version);
-      setProgress(`v${release.version} 已安装`);
+      setProgress(t("modal.officialReleases.installedOk", { version: release.version }));
       await onInstalled();
       await loadCatalog();
     } catch (err) {
@@ -83,7 +85,7 @@ export function OfficialReleasesModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭官方版本列表"
+        aria-label={t("modal.officialReleases.closeAria")}
         onClick={onClose}
       />
       <div
@@ -98,13 +100,16 @@ export function OfficialReleasesModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">OFFICIAL RELEASES</span>
-            <h2 id="official-releases-title">获取官方 frpc</h2>
+            <h2 id="official-releases-title">{t("modal.officialReleases.title")}</h2>
             <p>
-              自动识别本机平台并匹配 GitHub 仓库资源。
+              {t("modal.officialReleases.subtitle")}
               {catalog
-                ? ` 当前：${catalog.host.platform}/${catalog.host.architecture}`
+                ? ` ${t("modal.officialReleases.host", {
+                    platform: catalog.host.platform,
+                    arch: catalog.host.architecture,
+                  })}`
                 : loading
-                  ? " 正在连接 GitHub…"
+                  ? ` ${t("modal.officialReleases.connecting")}`
                   : ""}
             </p>
           </div>
@@ -119,13 +124,13 @@ export function OfficialReleasesModal({
                 size={15}
                 className={loading ? "icon-spin" : undefined}
               />
-              {loading ? "拉取中…" : "刷新列表"}
+              {loading ? t("modal.officialReleases.fetching") : t("modal.officialReleases.refresh")}
             </button>
             <button
               type="button"
               className="icon-button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label={t("common.close")}
             >
               <X size={18} />
             </button>
@@ -148,14 +153,14 @@ export function OfficialReleasesModal({
             <LoaderCircle size={22} className="icon-spin" aria-hidden="true" />
             <div>
               <strong>
-                {catalog ? "正在刷新官方版本列表…" : "正在获取官方版本列表…"}
+                {catalog ? t("modal.officialReleases.refreshingList") : t("modal.officialReleases.fetchingList")}
               </strong>
               <p>
-                需访问 GitHub Releases，网络较慢时可能需要数十秒。
-                {elapsedSec > 0 ? ` 已等待 ${elapsedSec} 秒` : ""}
-                {elapsedSec >= 15
-                  ? " — 若长时间无响应，可关闭后检查网络或稍后重试。"
+                {t("modal.officialReleases.slowHint")}
+                {elapsedSec > 0
+                  ? ` ${t("modal.officialReleases.waited", { n: elapsedSec })}`
                   : ""}
+                {elapsedSec >= 15 ? t("modal.officialReleases.timeoutHint") : ""}
               </p>
             </div>
           </div>
@@ -163,8 +168,8 @@ export function OfficialReleasesModal({
 
         {!loading && !error && compatibleReleases.length === 0 && (
           <div className="empty-state">
-            <strong>未找到兼容本机的官方包</strong>
-            <p>可点击「刷新列表」重试，或改用「导入自定义版本」。</p>
+            <strong>{t("modal.officialReleases.emptyTitle")}</strong>
+            <p>{t("modal.officialReleases.emptyHint")}</p>
           </div>
         )}
 
@@ -172,25 +177,25 @@ export function OfficialReleasesModal({
           <div
             className={`release-table ${loading ? "release-table-busy" : ""}`}
             role="table"
-            aria-label="官方 frpc 版本"
+            aria-label={t("modal.officialReleases.tableAria")}
           >
             <div className="release-row release-header" role="row">
-              <span>版本</span>
-              <span>状态</span>
-              <span>大小</span>
-              <span aria-label="操作" />
+              <span>{t("runtimes.colVersion")}</span>
+              <span>{t("runtimes.colStatus")}</span>
+              <span>{t("modal.officialReleases.size")}</span>
+              <span aria-label={t("runtimes.colActions")} />
             </div>
             {compatibleReleases.map((release) => (
               <div className="release-row" role="row" key={release.version}>
                 <span className="runtime-version-cell">
                   <strong>v{release.version}</strong>
-                  {release.recommended && <small>推荐版本</small>}
+                  {release.recommended && <small>{t("runtimes.recommended")}</small>}
                 </span>
                 <span>
                   {release.installed ? (
-                    <span className="source-chip source-official">已安装</span>
+                    <span className="source-chip source-official">{t("modal.officialReleases.installed")}</span>
                   ) : (
-                    <span className="source-chip source-custom">可下载</span>
+                    <span className="source-chip source-custom">{t("modal.officialReleases.downloadable")}</span>
                   )}
                 </span>
                 <span className="mono-cell">{formatSize(release.size)}</span>
@@ -209,10 +214,10 @@ export function OfficialReleasesModal({
                       <Download size={15} />
                     )}
                     {busyVersion === release.version
-                      ? "下载中…"
+                      ? t("modal.officialReleases.downloadingBtn")
                       : release.installed
-                        ? "已安装"
-                        : "下载安装"}
+                        ? t("modal.officialReleases.installed")
+                        : t("modal.officialReleases.downloadInstall")}
                   </button>
                 </span>
               </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
+import { useT } from "../i18n";
 
 export interface CommandPaletteItem {
   id: string;
@@ -33,6 +34,7 @@ function matchesQuery(item: CommandPaletteItem, query: string): boolean {
 }
 
 export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -117,14 +119,14 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
       <button
         type="button"
         className="command-palette-backdrop"
-        aria-label="关闭命令面板"
+        aria-label={t("command.closeAria")}
         onClick={onClose}
       />
       <div
         className="command-palette"
         role="dialog"
         aria-modal="true"
-        aria-label="命令面板"
+        aria-label={t("command.dialogAria")}
       >
         <label className="command-palette-input">
           <Search size={16} aria-hidden="true" />
@@ -132,8 +134,8 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索页面、服务器、隧道或操作…"
-            aria-label="搜索命令"
+            placeholder={t("command.searchPlaceholder")}
+            aria-label={t("command.searchAria")}
             autoComplete="off"
             spellCheck={false}
           />
@@ -141,7 +143,7 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
 
         <div className="command-palette-list" ref={listRef} role="listbox">
           {filtered.length === 0 ? (
-            <p className="command-palette-empty">没有匹配的命令</p>
+            <p className="command-palette-empty">{t("command.empty")}</p>
           ) : (
             filtered.map((item, index) => {
               const showGroup = item.group !== lastGroup;

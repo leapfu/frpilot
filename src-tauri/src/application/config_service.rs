@@ -12,6 +12,7 @@ use crate::domain::proxy::CreateProxyRequest;
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::{AppError, AppResult};
 use crate::frpc::{config_generator, config_import, config_validator};
+use crate::i18n::{tf, Locale};
 use crate::infrastructure::credentials::CredentialStore;
 use crate::infrastructure::database::{profile_repo, proxy_repo, Database};
 use crate::infrastructure::paths;
@@ -238,6 +239,9 @@ pub fn import_profile_toml(
                 custom_domains: proxy.custom_domains,
                 subdomain: proxy.subdomain,
                 locations: proxy.locations,
+                secret_key: proxy.secret_key,
+                role: proxy.role,
+                server_name: proxy.server_name,
                 enabled: proxy.enabled,
             },
         ) {
@@ -455,6 +459,7 @@ pub fn restore_config_backup(
     app_data_dir: &Path,
     profile_id: &str,
     file_name: &str,
+    locale: Locale,
 ) -> AppResult<ConfigRestoreResult> {
     let mut profile = profile_service::get_profile(db, profile_id)?;
     let safe_name = validated_backup_file_name(file_name)?;
@@ -500,7 +505,7 @@ pub fn restore_config_backup(
         profile_id: profile_id.to_string(),
         restored_from: safe_name.to_string(),
         config_path: final_path.to_string_lossy().to_string(),
-        message: format!("已从备份 {safe_name} 恢复配置"),
+        message: tf(locale, "config.restored", &[("name", safe_name)]),
     })
 }
 
@@ -509,6 +514,7 @@ pub fn delete_config_backup(
     app_data_dir: &Path,
     profile_id: &str,
     file_name: &str,
+    locale: Locale,
 ) -> AppResult<ConfigDeleteBackupResult> {
     let _ = profile_service::get_profile(db, profile_id)?;
     let safe_name = validated_backup_file_name(file_name)?;
@@ -522,7 +528,7 @@ pub fn delete_config_backup(
     Ok(ConfigDeleteBackupResult {
         profile_id: profile_id.to_string(),
         file_name: safe_name.to_string(),
-        message: format!("已删除备份 {safe_name}"),
+        message: tf(locale, "config.deleted", &[("name", safe_name)]),
     })
 }
 
@@ -696,8 +702,14 @@ mod tests {
         let backups = list_config_backups(&db, root.path(), &profile.id).unwrap();
         assert_eq!(backups.len(), 1);
 
-        let deleted =
-            delete_config_backup(&db, root.path(), &profile.id, &backups[0].file_name).unwrap();
+        let deleted = delete_config_backup(
+            &db,
+            root.path(),
+            &profile.id,
+            &backups[0].file_name,
+            Locale::ZhCn,
+        )
+        .unwrap();
         assert!(deleted.message.contains("已删除"));
         assert!(list_config_backups(&db, root.path(), &profile.id)
             .unwrap()

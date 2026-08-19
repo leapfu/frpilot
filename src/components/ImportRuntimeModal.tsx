@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
 import { useEscapeKey } from "../lib/useEscapeKey";
+import { useT } from "../i18n";
 
 interface ImportRuntimeModalProps {
   busy?: boolean;
@@ -15,6 +16,7 @@ export function ImportRuntimeModal({
   onClose,
   onSubmit,
 }: ImportRuntimeModalProps) {
+  const t = useT();
   useEscapeKey(!busy, onClose);
   const [path, setPath] = useState("");
 
@@ -28,7 +30,7 @@ export function ImportRuntimeModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭导入运行时"
+        aria-label={t("modal.importRuntime.closeAria")}
         onClick={onClose}
       />
       <form
@@ -40,17 +42,14 @@ export function ImportRuntimeModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">IMPORT RUNTIME</span>
-            <h2>导入自定义 frpc</h2>
-            <p>
-              填写本机 frpc 可执行文件路径（Windows 如 C:\Tools\frpc.exe，macOS 如
-              /usr/local/bin/frpc）。应用会探测版本并复制到受管目录。
-            </p>
+            <h2>{t("modal.importRuntime.title")}</h2>
+            <p>{t("modal.importRuntime.subtitle")}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -58,7 +57,7 @@ export function ImportRuntimeModal({
 
         <div className="form-grid">
           <label>
-            <span>可执行文件路径</span>
+            <span>{t("modal.importRuntime.path")}</span>
             <input
               required
               value={path}
@@ -73,10 +72,10 @@ export function ImportRuntimeModal({
 
         <div className="drawer-footer">
           <button className="secondary-button" type="button" onClick={onClose}>
-            取消
+            {t("common.cancel")}
           </button>
           <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? "导入中…" : "导入并验证"}
+            {busy ? t("common.importing") : t("modal.importRuntime.submit")}
           </button>
         </div>
       </form>

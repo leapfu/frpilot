@@ -61,9 +61,12 @@ fn probe_candidates(
         }
 
         let path_string = resolved.to_string_lossy().to_string();
-        let probe = runtime_probe::probe(RuntimeProbeRequest {
-            path: path_string.clone(),
-        });
+        let probe = runtime_probe::probe(
+            RuntimeProbeRequest {
+                path: path_string.clone(),
+            },
+            crate::i18n::Locale::default(),
+        );
         if !probe.valid {
             continue;
         }

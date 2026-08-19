@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { previewImportToml } from "../lib/tauri";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import type { ImportTomlPreview, RuntimePolicy, RuntimeSummary } from "../types/domain";
+import { useT } from "../i18n";
 
 interface ImportTomlModalProps {
   runtimes?: RuntimeSummary[];
@@ -25,6 +26,7 @@ export function ImportTomlModal({
   onClose,
   onSubmit,
 }: ImportTomlModalProps) {
+  const t = useT();
   useEscapeKey(!busy, onClose);
   const [content, setContent] = useState("");
   const [name, setName] = useState("");
@@ -71,7 +73,7 @@ export function ImportTomlModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭导入配置"
+        aria-label={t("modal.importToml.closeAria")}
         onClick={onClose}
       />
       <form
@@ -83,14 +85,14 @@ export function ImportTomlModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">IMPORT TOML</span>
-            <h2>从 frpc.toml 导入</h2>
-            <p>解析 serverAddr / proxies，并可同时选择要绑定的 frpc 运行时。</p>
+            <h2>{t("modal.importToml.title")}</h2>
+            <p>{t("modal.importToml.subtitle")}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -98,7 +100,7 @@ export function ImportTomlModal({
 
         <div className="form-grid">
           <label>
-            <span>服务器名称</span>
+            <span>{t("modal.importToml.serverName")}</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -106,37 +108,37 @@ export function ImportTomlModal({
             />
           </label>
           <label>
-            <span>运行时策略</span>
+            <span>{t("common.runtimePolicy")}</span>
             <select
               value={runtimePolicy}
               onChange={(event) =>
                 setRuntimePolicy(event.target.value as RuntimePolicy)
               }
             >
-              <option value="recommended">跟随推荐版本</option>
-              <option value="pinned">固定已安装版本</option>
+              <option value="recommended">{t("common.runtimeRecommended")}</option>
+              <option value="pinned">{t("common.runtimePinned")}</option>
             </select>
           </label>
           {runtimePolicy === "pinned" && (
             <label>
-              <span>固定运行时</span>
+              <span>{t("common.runtimePinnedLabel")}</span>
               <select
                 required
                 value={runtimeId}
                 onChange={(event) => setRuntimeId(event.target.value)}
               >
-                <option value="">选择已安装版本</option>
+                <option value="">{t("common.selectInstalledVersion")}</option>
                 {runtimes.map((runtime) => (
                   <option key={runtime.id} value={runtime.id}>
                     frpc {runtime.version} · {runtime.source}
-                    {runtime.recommended ? " · 推荐" : ""}
+                    {runtime.recommended ? t("common.recommendedSuffix") : ""}
                   </option>
                 ))}
               </select>
             </label>
           )}
           <label className="full-span">
-            <span>TOML 内容</span>
+            <span>{t("modal.importToml.content")}</span>
             <textarea
               required
               rows={12}
@@ -154,16 +156,21 @@ export function ImportTomlModal({
               checked={applyToken}
               onChange={(event) => setApplyToken(event.target.checked)}
             />
-            <span>导入 Token（脱敏 `***` 会被忽略）</span>
+            <span>{t("modal.importToml.applyToken")}</span>
           </label>
         </div>
 
         {preview && (
           <div className="import-preview">
             <p>
-              {preview.serverAddr}:{preview.serverPort} · {preview.proxies.length}{" "}
-              条隧道
-              {preview.tokenPresent ? " · 检测到 Token" : " · 无 Token"}
+              {t("modal.importToml.previewCount", {
+                addr: preview.serverAddr,
+                port: preview.serverPort,
+                n: preview.proxies.length,
+              })}
+              {preview.tokenPresent
+                ? t("modal.importToml.tokenFound")
+                : t("modal.importToml.noToken")}
             </p>
             {preview.warnings.length > 0 && (
               <ul>
@@ -186,14 +193,14 @@ export function ImportTomlModal({
             disabled={busy || previewBusy || !content.trim()}
             onClick={() => void handlePreview()}
           >
-            {previewBusy ? "解析中…" : "先预览"}
+            {previewBusy ? t("modal.importToml.parsing") : t("modal.importToml.preview")}
           </button>
           <div className="footer-actions">
             <button className="secondary-button" type="button" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "导入中…" : "确认导入"}
+              {busy ? t("common.importing") : t("modal.importToml.confirm")}
             </button>
           </div>
         </div>

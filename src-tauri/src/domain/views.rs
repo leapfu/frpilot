@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::profile::{RuntimePolicy, ServerProfile};
 use crate::domain::proxy::{ProxyRecord, ProxyType};
 use crate::domain::runtime::RuntimeRecord;
+use crate::i18n::{t, Locale};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,20 +77,21 @@ pub fn profile_summary(
     profile: &ServerProfile,
     proxies: &[ProxyRecord],
     runtime: Option<&RuntimeRecord>,
+    locale: Locale,
 ) -> ProfileSummaryView {
     let runtime_version = runtime
         .map(|item| item.version.clone())
-        .unwrap_or_else(|| "未选择".into());
+        .unwrap_or_else(|| t(locale, "view.runtime_none").into());
     let runtime_source = match profile.runtime_policy {
-        RuntimePolicy::Recommended => "跟随推荐".into(),
+        RuntimePolicy::Recommended => t(locale, "view.follow_recommended").into(),
         RuntimePolicy::Pinned => runtime
             .map(|item| match item.source.as_str() {
-                "bundled" => "内置推荐".into(),
-                "official" => "固定官方版本".into(),
-                "custom" => "自定义版本".into(),
+                "bundled" => t(locale, "view.bundled_recommended").into(),
+                "official" => t(locale, "view.pinned_official").into(),
+                "custom" => t(locale, "view.custom_version").into(),
                 other => other.to_string(),
             })
-            .unwrap_or_else(|| "固定版本".into()),
+            .unwrap_or_else(|| t(locale, "view.pinned_version").into()),
     };
 
     ProfileSummaryView {
@@ -106,12 +108,12 @@ pub fn profile_summary(
         tunnels: proxies
             .iter()
             .filter(|proxy| proxy.enabled)
-            .map(tunnel_summary)
+            .map(|proxy| tunnel_summary(proxy, locale))
             .collect(),
     }
 }
 
-fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
+fn tunnel_summary(proxy: &ProxyRecord, locale: Locale) -> TunnelSummaryView {
     let public_address = if proxy.proxy_type.requires_remote_port() {
         proxy
             .options
@@ -119,6 +121,22 @@ fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
             .and_then(|value| value.as_u64())
             .map(|port| format!(":{port}"))
             .unwrap_or_else(|| "—".into())
+    } else if proxy.proxy_type.requires_secret_key() {
+        let role = proxy
+            .options
+            .get("role")
+            .and_then(|value| value.as_str())
+            .unwrap_or("server");
+        if role.eq_ignore_ascii_case("visitor") {
+            proxy
+                .options
+                .get("serverName")
+                .and_then(|value| value.as_str())
+                .map(|name| format!("→ {name}"))
+                .unwrap_or_else(|| "visitor".into())
+        } else {
+            t(locale, "view.private").into()
+        }
     } else {
         let custom = proxy
             .options
@@ -146,6 +164,8 @@ fn tunnel_summary(proxy: &ProxyRecord) -> TunnelSummaryView {
             ProxyType::Udp => "UDP".into(),
             ProxyType::Http => "HTTP".into(),
             ProxyType::Https => "HTTPS".into(),
+            ProxyType::Stcp => "STCP".into(),
+            ProxyType::Xtcp => "XTCP".into(),
         },
         local_address: format!("{}:{}", proxy.local_ip, proxy.local_port),
         public_address,

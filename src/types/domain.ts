@@ -134,7 +134,9 @@ export interface SwitchProfileRuntimeResult {
   message: string;
 }
 
-export type ProxyType = "tcp" | "udp" | "http" | "https";
+export type ProxyType = "tcp" | "udp" | "http" | "https" | "stcp" | "xtcp";
+
+export type SecretProxyRole = "server" | "visitor";
 
 export interface ProxyRecord {
   id: string;
@@ -160,6 +162,9 @@ export interface CreateProxyRequest {
   customDomains?: string[];
   subdomain?: string;
   locations?: string[];
+  secretKey?: string;
+  role?: SecretProxyRole;
+  serverName?: string;
   enabled?: boolean;
 }
 
@@ -171,6 +176,9 @@ export interface UpdateProxyRequest {
   customDomains?: string[];
   subdomain?: string;
   locations?: string[];
+  secretKey?: string;
+  role?: SecretProxyRole;
+  serverName?: string;
   enabled?: boolean;
 }
 
@@ -353,11 +361,19 @@ export interface BatchConnectionResult {
 export type CloseBehavior = "tray" | "quit" | "ask";
 export type ThemePreference = "light" | "dark" | "system";
 
+export interface UpdateCheckResult {
+  available: boolean;
+  currentVersion: string;
+  version?: string | null;
+  notes?: string | null;
+  message: string;
+}
+
 export interface NotificationSettings {
   connected: boolean;
   disconnected: boolean;
   authFailed: boolean;
-  /** 预留给自动更新通知；当前无发送逻辑，设置页不暴露 */
+  /** 发现应用新版本时是否发送系统通知 */
   updateAvailable: boolean;
 }
 

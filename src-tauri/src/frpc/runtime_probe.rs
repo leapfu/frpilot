@@ -1,17 +1,21 @@
 use std::{path::Path, process::Command};
 
 use crate::domain::runtime::{RuntimeProbeRequest, RuntimeProbeResult};
+use crate::i18n::{t, tf, Locale};
 
-pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
+pub fn probe(request: RuntimeProbeRequest, locale: Locale) -> RuntimeProbeResult {
     let path = Path::new(&request.path);
     if !path.is_file() {
-        return RuntimeProbeResult::failure(request.path, "选择的 frpc 文件不存在");
+        return RuntimeProbeResult::failure(request.path, t(locale, "probe.missing"));
     }
 
     let output = match Command::new(path).arg("--version").output() {
         Ok(output) => output,
         Err(error) => {
-            return RuntimeProbeResult::failure(request.path, format!("无法执行该文件：{error}"))
+            return RuntimeProbeResult::failure(
+                request.path,
+                tf(locale, "probe.exec_fail", &[("error", &error.to_string())]),
+            )
         }
     };
 
@@ -23,7 +27,18 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
         return RuntimeProbeResult::failure(
             request.path,
             if raw_output.is_empty() {
-                format!("frpc 版本检查失败，退出码：{:?}", output.status.code())
+                tf(
+                    locale,
+                    "probe.version_fail",
+                    &[(
+                        "code",
+                        &output
+                            .status
+                            .code()
+                            .map(|code| code.to_string())
+                            .unwrap_or_else(|| "?".into()),
+                    )],
+                )
             } else {
                 raw_output
             },
@@ -36,7 +51,7 @@ pub fn probe(request: RuntimeProbeRequest) -> RuntimeProbeResult {
         lowercase.contains("frpc") || lowercase.contains("frp") || version.is_some();
 
     if !looks_like_frpc {
-        return RuntimeProbeResult::failure(request.path, "该文件看起来不是 frpc 可执行文件");
+        return RuntimeProbeResult::failure(request.path, t(locale, "probe.not_frpc"));
     }
 
     let version = version.unwrap_or_else(|| "unknown".to_string());
@@ -90,5 +105,32 @@ mod tests {
     #[test]
     fn rejects_text_without_version() {
         assert_eq!(parse_version("frpc development build"), None);
+    }
+
+    #[test]
+    fn missing_file_uses_locale() {
+        use crate::domain::runtime::RuntimeProbeRequest;
+        use crate::i18n::Locale;
+
+        let zh = super::probe(
+            RuntimeProbeRequest {
+                path: "/definitely/missing/frpc".into(),
+            },
+            Locale::ZhCn,
+        );
+        assert!(!zh.valid);
+        assert_eq!(zh.error.as_deref(), Some("选择的 frpc 文件不存在"));
+
+        let en = super::probe(
+            RuntimeProbeRequest {
+                path: "/definitely/missing/frpc".into(),
+            },
+            Locale::EnUs,
+        );
+        assert!(!en.valid);
+        assert_eq!(
+            en.error.as_deref(),
+            Some("The selected frpc file does not exist")
+        );
     }
 }

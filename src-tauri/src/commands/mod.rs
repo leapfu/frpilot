@@ -5,6 +5,7 @@ pub mod profile;
 pub mod proxy;
 pub mod runtime;
 pub mod settings;
+pub mod updater;
 pub mod workspace;
 
 use std::path::PathBuf;
@@ -35,6 +36,15 @@ pub(crate) fn lock_db(state: &AppState) -> AppResult<MutexGuard<'_, Database>> {
 /// connection command already holds the mutex. Waiting here would deadlock.
 pub(crate) fn try_lock_db(state: &AppState) -> Option<MutexGuard<'_, Database>> {
     state.db.try_lock().ok()
+}
+
+pub(crate) fn current_locale(state: &AppState) -> crate::i18n::Locale {
+    state
+        .settings
+        .lock()
+        .ok()
+        .map(|guard| crate::i18n::Locale::parse(&guard.locale))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

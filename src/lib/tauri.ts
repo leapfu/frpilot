@@ -31,6 +31,7 @@ import type {
   UpdateProfileRequest,
   UpdateProxyRequest,
   UpdateSettingsRequest,
+  UpdateCheckResult,
 } from "../types/domain";
 
 export const isTauri = () => "__TAURI_INTERNALS__" in window;
@@ -336,6 +337,11 @@ export async function updateSettings(
 ): Promise<AppSettings> {
   requireTauri();
   return invoke<AppSettings>("update_settings", { request });
+}
+
+export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+  requireTauri();
+  return invoke<UpdateCheckResult>("check_for_app_update");
 }
 
 export async function hideToTray(): Promise<void> {

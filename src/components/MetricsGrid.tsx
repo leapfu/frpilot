@@ -1,4 +1,5 @@
 import { FileClock, Network, ServerCog, TriangleAlert } from "lucide-react";
+import { useT } from "../i18n";
 
 export interface WorkspaceMetrics {
   connected: number;
@@ -10,17 +11,18 @@ export interface WorkspaceMetrics {
 }
 
 export function MetricsGrid({ metrics }: { metrics: WorkspaceMetrics }) {
+  const t = useT();
   return (
-    <section className="metric-grid" aria-label="连接概览">
+    <section className="metric-grid" aria-label={t("overview.metricsAria")}>
       <article className="metric-card">
         <span className="metric-icon metric-green">
           <ServerCog size={18} />
         </span>
         <div>
           <strong>{metrics.connected}</strong>
-          <span>已连接服务器</span>
+          <span>{t("overview.connectedServers")}</span>
         </div>
-        <small>共 {metrics.profileCount} 台</small>
+        <small>{t("overview.totalProfiles", { n: metrics.profileCount })}</small>
       </article>
       <article className="metric-card">
         <span className="metric-icon metric-blue">
@@ -28,9 +30,9 @@ export function MetricsGrid({ metrics }: { metrics: WorkspaceMetrics }) {
         </span>
         <div>
           <strong>{metrics.onlineTunnels}</strong>
-          <span>在线隧道</span>
+          <span>{t("overview.onlineTunnels")}</span>
         </div>
-        <small>共 {metrics.tunnelCount} 条</small>
+        <small>{t("overview.totalTunnels", { n: metrics.tunnelCount })}</small>
       </article>
       <article className="metric-card metric-warning-card">
         <span className="metric-icon metric-orange">
@@ -38,9 +40,9 @@ export function MetricsGrid({ metrics }: { metrics: WorkspaceMetrics }) {
         </span>
         <div>
           <strong>{metrics.errors}</strong>
-          <span>需要处理</span>
+          <span>{t("overview.needsAttention")}</span>
         </div>
-        <small>认证或连接异常</small>
+        <small>{t("overview.authOrConnError")}</small>
       </article>
       <article className="metric-card">
         <span className="metric-icon metric-violet">
@@ -48,9 +50,9 @@ export function MetricsGrid({ metrics }: { metrics: WorkspaceMetrics }) {
         </span>
         <div>
           <strong>{metrics.runtimeCount}</strong>
-          <span>已安装版本</span>
+          <span>{t("overview.installedVersions")}</span>
         </div>
-        <small>可分别绑定</small>
+        <small>{t("overview.bindSeparately")}</small>
       </article>
     </section>
   );

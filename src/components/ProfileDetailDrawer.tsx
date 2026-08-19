@@ -13,7 +13,8 @@ import {
   runDiagnostics,
   verifyAndSaveProfileConfig,
 } from "../lib/tauri";
-import { runtimeSourceLabels } from "../lib/format";
+import { runtimeSourceLabel } from "../lib/format";
+import { useLocale, useT } from "../i18n";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import type {
   ConfigBackupInfo,
@@ -45,6 +46,8 @@ export function ProfileDetailDrawer({
   onViewLogs,
   onOpenRuntimes,
 }: ProfileDetailDrawerProps) {
+  const t = useT();
+  const locale = useLocale();
   useEscapeKey(true, onClose);
   const [proxies, setProxies] = useState<ProxyRecord[]>([]);
   const [preview, setPreview] = useState<ConfigPreview | null>(null);
@@ -126,7 +129,7 @@ export function ProfileDetailDrawer({
 
   async function handlePreview() {
     if (!isTauri()) {
-      setError("请在桌面应用中预览配置");
+      setError(t("common.desktopOnly.previewConfig"));
       return;
     }
     setBusy(true);
@@ -145,7 +148,7 @@ export function ProfileDetailDrawer({
 
   async function handleExport() {
     if (!isTauri()) {
-      setError("请在桌面应用中导出配置");
+      setError(t("common.desktopOnly.exportConfig"));
       return;
     }
     setBusy(true);
@@ -168,7 +171,7 @@ export function ProfileDetailDrawer({
         redacted: exported.redacted,
         proxyCount: exported.proxyCount,
       });
-      setRestoreMessage(`已导出 ${exported.fileName}`);
+      setRestoreMessage(t("drawer.exported", { fileName: exported.fileName }));
     } catch (exportError) {
       setError(
         exportError instanceof Error ? exportError.message : String(exportError),
@@ -180,7 +183,7 @@ export function ProfileDetailDrawer({
 
   async function handleVerify() {
     if (!isTauri()) {
-      setError("请在桌面应用中验证配置");
+      setError(t("common.desktopOnly.verifyConfig"));
       return;
     }
     setBusy(true);
@@ -213,7 +216,7 @@ export function ProfileDetailDrawer({
 
   async function handleDiagnostics() {
     if (!isTauri()) {
-      setError("请在桌面应用中运行诊断");
+      setError(t("common.desktopOnly.runDiagnostics"));
       return;
     }
     setBusy(true);
@@ -232,7 +235,7 @@ export function ProfileDetailDrawer({
 
   async function handleRestoreBackup(fileName: string) {
     if (!isTauri()) {
-      setError("请在桌面应用中恢复配置");
+      setError(t("common.desktopOnly.restoreConfig"));
       return;
     }
     setBusy(true);
@@ -262,7 +265,7 @@ export function ProfileDetailDrawer({
 
   async function handleDeleteBackup(fileName: string) {
     if (!isTauri()) {
-      setError("请在桌面应用中删除备份");
+      setError(t("common.desktopOnly.deleteBackup"));
       return;
     }
     setBusy(true);
@@ -295,6 +298,16 @@ export function ProfileDetailDrawer({
       }
       return "—";
     }
+    if (proxy.type === "stcp" || proxy.type === "xtcp") {
+      const role =
+        typeof proxy.options.role === "string" ? proxy.options.role : "server";
+      if (role === "visitor") {
+        return typeof proxy.options.serverName === "string"
+          ? `→ ${proxy.options.serverName}`
+          : "visitor";
+      }
+      return t("drawer.private");
+    }
     const value = proxy.options.remotePort;
     const port = typeof value === "number" ? value : Number(value ?? 0);
     return port > 0 ? `:${port}` : "—";
@@ -305,12 +318,12 @@ export function ProfileDetailDrawer({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭服务器详情"
+        aria-label={t("drawer.closeAria")}
         onClick={onClose}
       />
       <aside
         className="detail-drawer"
-        aria-label={`${profile.name} 详情`}
+        aria-label={t("drawer.detailsAria", { name: profile.name })}
         onMouseDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
       >
@@ -324,9 +337,7 @@ export function ProfileDetailDrawer({
               <span>
                 frpc v{profile.runtimeVersion}
                 {" · "}
-                {runtimeSourceLabels[
-                  profile.runtimeSource as keyof typeof runtimeSourceLabels
-                ] ?? profile.runtimeSource}
+{runtimeSourceLabel(profile.runtimeSource, locale)}
               </span>
             </p>
           </div>
@@ -334,7 +345,7 @@ export function ProfileDetailDrawer({
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -343,18 +354,18 @@ export function ProfileDetailDrawer({
         <div className="detail-drawer-body">
         <div className="drawer-section drawer-section-first">
           <div className="section-heading compact-heading">
-            <h3>隧道</h3>
+            <h3>{t("drawer.tunnels")}</h3>
             <button
               className="filter-button compact"
               type="button"
               onClick={onAddTunnel}
             >
               <Plus size={14} />
-              添加
+              {t("drawer.add")}
             </button>
           </div>
           {proxies.length === 0 && profile.tunnels.length === 0 && (
-            <p>暂无隧道</p>
+            <p>{t("common.noTunnels")}</p>
           )}
           {proxies.map((proxy) => (
             <button
@@ -397,7 +408,7 @@ export function ProfileDetailDrawer({
 
         <div className="drawer-section">
           <div className="section-heading compact-heading">
-            <h3>配置</h3>
+            <h3>{t("drawer.config")}</h3>
             <div className="heading-actions">
               <button
                 className="filter-button compact"
@@ -405,7 +416,7 @@ export function ProfileDetailDrawer({
                 disabled={busy || !liveMode}
                 onClick={() => void handlePreview()}
               >
-                预览 TOML
+                {t("drawer.previewToml")}
               </button>
               <button
                 className="filter-button compact"
@@ -413,12 +424,12 @@ export function ProfileDetailDrawer({
                 disabled={busy || !liveMode}
                 onClick={() => void handleExport()}
               >
-                导出脱敏
+                {t("drawer.exportRedacted")}
               </button>
             </div>
           </div>
           {preview && (
-            <pre className="config-preview" aria-label="脱敏配置预览">
+            <pre className="config-preview" aria-label={t("drawer.previewAria")}>
               {preview.content}
             </pre>
           )}
@@ -429,8 +440,8 @@ export function ProfileDetailDrawer({
             >
               {verifyResult.valid
                 ? verifyResult.backupCreated
-                  ? `验证通过并已保存 · 上一份配置已备份 · frpc ${verifyResult.runtimeVersion}`
-                  : `验证通过 · 当前配置无需更新 · frpc ${verifyResult.runtimeVersion}`
+                  ? t("drawer.verifySaved", { version: verifyResult.runtimeVersion })
+                  : t("drawer.verifyUnchanged", { version: verifyResult.runtimeVersion })
                 : verifyResult.message}
             </p>
           )}
@@ -440,18 +451,18 @@ export function ProfileDetailDrawer({
         {liveMode && (
           <div className="drawer-section">
             <div className="section-heading compact-heading">
-              <h3>诊断</h3>
+              <h3>{t("drawer.diagnostics")}</h3>
               <button
                 className="filter-button compact"
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDiagnostics()}
               >
-                {diagnostics ? "重新诊断" : "开始诊断"}
+                {diagnostics ? t("common.rediagnose") : t("common.startDiagnose")}
               </button>
             </div>
             {!diagnostics && (
-              <p className="form-hint">检查运行时、Token、DNS、frps 端口和本地服务。连接失败时会自动运行。</p>
+              <p className="form-hint">{t("drawer.diagnosticsHint")}</p>
             )}
             {diagnostics && (
               <DiagnosticsSummary
@@ -469,10 +480,10 @@ export function ProfileDetailDrawer({
         {liveMode && (
           <div className="drawer-section">
             <div className="section-heading compact-heading">
-              <h3>配置备份</h3>
+              <h3>{t("drawer.backups")}</h3>
             </div>
             {backups.length === 0 ? (
-              <p className="form-hint">暂无备份。保存新配置时才会自动生成上一份快照。</p>
+              <p className="form-hint">{t("drawer.noBackups")}</p>
             ) : (
               <div className="backup-list">
                 {backups.map((backup) => (
@@ -493,7 +504,7 @@ export function ProfileDetailDrawer({
                         disabled={busy}
                         onClick={() => void handleRestoreBackup(backup.fileName)}
                       >
-                        恢复
+                        {t("common.restore")}
                       </button>
                       <button
                         className="text-button"
@@ -501,7 +512,7 @@ export function ProfileDetailDrawer({
                         disabled={busy}
                         onClick={() => void handleDeleteBackup(backup.fileName)}
                       >
-                        删除
+                        {t("common.delete")}
                       </button>
                     </div>
                   </div>
@@ -512,11 +523,11 @@ export function ProfileDetailDrawer({
         )}
 
         <div className="drawer-section drawer-note">
-          <h3>数据来源</h3>
+          <h3>{t("drawer.dataSource")}</h3>
           <p>
             {liveMode
-              ? "详情来自本地数据库；认证令牌存放在系统凭据库。"
-              : "当前为浏览器样例数据。使用 npm run tauri dev 可读写真实本地数据。"}
+              ? t("drawer.dataLive")
+              : t("drawer.dataPreview")}
           </p>
         </div>
 
@@ -525,7 +536,7 @@ export function ProfileDetailDrawer({
 
         <div className="drawer-footer drawer-footer-wrap">
           <button className="secondary-button" type="button" onClick={onViewLogs}>
-            查看日志
+            {t("common.viewLogs")}
           </button>
           <button
             className="secondary-button"
@@ -534,10 +545,10 @@ export function ProfileDetailDrawer({
             onClick={() => void handleVerify()}
           >
             <ShieldCheck size={15} />
-            验证配置
+            {t("drawer.verifyConfig")}
           </button>
           <button className="primary-button" type="button" onClick={onEdit}>
-            编辑服务器
+            {t("common.editServer")}
           </button>
         </div>
       </aside>

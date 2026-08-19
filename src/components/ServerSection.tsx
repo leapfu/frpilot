@@ -1,4 +1,5 @@
 import { CirclePlus } from "lucide-react";
+import { useT } from "../i18n";
 import type { ServerProfileSummary } from "../types/domain";
 import { EmptyState } from "./EmptyState";
 import { ServerCard } from "./ServerCard";
@@ -22,32 +23,33 @@ export function ServerSection({
   onAdd,
   onImport,
 }: ServerSectionProps) {
+  const t = useT();
   return (
     <section className="server-section">
       <div className="section-heading">
         <div>
           <span className="eyebrow">SERVER PROFILES</span>
-          <h2>服务器连接</h2>
-          <p>每台服务器使用独立配置、进程和运行时。</p>
+          <h2>{t("servers.heading")}</h2>
+          <p>{t("servers.subtitle")}</p>
         </div>
         <div className="heading-actions">
           {onImport && (
             <button className="secondary-button" type="button" onClick={onImport}>
-              导入 TOML
+              {t("servers.importToml")}
             </button>
           )}
           <button className="filter-button" type="button" onClick={onAdd}>
             <CirclePlus size={15} />
-            添加服务器
+            {t("common.addServer")}
           </button>
         </div>
       </div>
 
       {profiles.length === 0 ? (
         <EmptyState
-          title="还没有服务器"
-          description="添加第一台 frps，或从现有 frpc.toml 导入。"
-          actionLabel="添加服务器"
+          title={t("servers.emptyTitle")}
+          description={t("servers.emptyDesc")}
+          actionLabel={t("common.addServer")}
           onAction={onAdd}
         />
       ) : (

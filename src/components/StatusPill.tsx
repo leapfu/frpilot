@@ -1,19 +1,21 @@
 import type { ConnectionState } from "../types/domain";
+import { useT, type MessageKey } from "../i18n";
 
-const stateLabels: Record<ConnectionState, string> = {
-  running: "已连接",
-  reconnecting: "正在重连",
-  starting: "正在连接",
-  stopping: "正在停止",
-  stopped: "已停止",
-  failed: "需要处理",
+const stateKeys: Record<ConnectionState, MessageKey> = {
+  running: "status.running",
+  reconnecting: "status.reconnecting",
+  starting: "status.starting",
+  stopping: "status.stopping",
+  stopped: "status.stopped",
+  failed: "status.failed",
 };
 
 export function StatusPill({ state }: { state: ConnectionState }) {
+  const t = useT();
   return (
     <span className={`status-pill status-${state}`}>
       <span className="status-dot" aria-hidden="true" />
-      {stateLabels[state]}
+      {t(stateKeys[state])}
     </span>
   );
 }

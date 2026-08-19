@@ -15,6 +15,7 @@ use crate::domain::runtime::{
 };
 use crate::error::{AppError, AppResult};
 use crate::frpc::runtime_probe;
+use crate::i18n::Locale;
 use crate::infrastructure::database::{runtime_repo, Database};
 use crate::infrastructure::paths;
 use crate::infrastructure::time::now_rfc3339;
@@ -108,6 +109,7 @@ pub fn download_official_runtime(
     db: &Database,
     app_data_dir: &Path,
     version: &str,
+    locale: Locale,
 ) -> AppResult<RuntimeRecord> {
     let version = version.trim().trim_start_matches('v');
     if version.is_empty() {
@@ -178,9 +180,12 @@ pub fn download_official_runtime(
     let extracted_binary = find_file_named(&extract_dir, binary_name)?
         .ok_or_else(|| AppError::Validation(format!("archive does not contain {binary_name}")))?;
 
-    let probe = runtime_probe::probe(RuntimeProbeRequest {
-        path: extracted_binary.to_string_lossy().to_string(),
-    });
+    let probe = runtime_probe::probe(
+        RuntimeProbeRequest {
+            path: extracted_binary.to_string_lossy().to_string(),
+        },
+        locale,
+    );
     if !probe.valid {
         let _ = fs::remove_dir_all(&temp_dir);
         return Err(AppError::Validation(

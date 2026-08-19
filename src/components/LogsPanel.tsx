@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLogStore } from "../lib/logStore";
+import { useLocale, useT } from "../i18n";
 import type { ServerProfileSummary } from "../types/domain";
 
 type LevelFilter = "all" | "debug" | "info" | "warn" | "error";
@@ -34,6 +35,8 @@ export function LogsPanel({
   defaultMinLevel = "info",
 }: LogsPanelProps) {
   const logs = useLogStore();
+  const t = useT();
+  const locale = useLocale();
   const [profileFilter, setProfileFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState<LevelFilter>(() =>
     normalizeLevelFilter(defaultMinLevel),
@@ -119,11 +122,11 @@ export function LogsPanel({
       <div className="section-heading">
         <div>
           <span className="eyebrow">LIVE LOGS</span>
-          <h2>运行日志</h2>
+          <h2>{t("logs.heading")}</h2>
           <p>
             {liveMode
-              ? "实时展示 frpc 输出，敏感字段已脱敏。"
-              : "浏览器预览无实时日志，请使用桌面应用。"}
+              ? t("logs.liveHint")
+              : t("logs.previewHint")}
           </p>
         </div>
         <button
@@ -131,19 +134,19 @@ export function LogsPanel({
           type="button"
           onClick={() => setPaused((current) => !current)}
         >
-          {paused ? "继续滚动" : "暂停"}
+          {paused ? t("logs.resume") : t("logs.pause")}
         </button>
       </div>
 
       <div className="log-filters">
         <label>
-          <span>服务器</span>
+          <span>{t("common.server")}</span>
           <select
             value={profileFilter}
-            aria-label="按服务器筛选日志"
+            aria-label={t("logs.filterByServerAria")}
             onChange={(event) => setProfileFilter(event.target.value)}
           >
-            <option value="all">全部</option>
+            <option value="all">{t("logs.all")}</option>
             {profiles.map((profile) => (
               <option key={profile.id} value={profile.id}>
                 {profile.name}
@@ -152,15 +155,15 @@ export function LogsPanel({
           </select>
         </label>
         <label>
-          <span>等级</span>
+          <span>{t("logs.level")}</span>
           <select
             value={levelFilter}
-            aria-label="按等级筛选日志"
+            aria-label={t("logs.filterByLevelAria")}
             onChange={(event) =>
               setLevelFilter(event.target.value as LevelFilter)
             }
           >
-            <option value="all">全部</option>
+            <option value="all">{t("logs.all")}</option>
             <option value="debug">DEBUG+</option>
             <option value="info">INFO+</option>
             <option value="warn">WARN+</option>
@@ -168,23 +171,23 @@ export function LogsPanel({
           </select>
         </label>
         <label className="log-search">
-          <span>搜索</span>
+          <span>{t("logs.search")}</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="关键词、服务器名…"
-            aria-label="搜索日志"
+            placeholder={t("logs.searchPlaceholder")}
+            aria-label={t("logs.searchAria")}
           />
         </label>
       </div>
 
-      <div className="log-console" aria-label="日志输出">
+      <div className="log-console" aria-label={t("logs.outputAria")}>
         {filtered.length === 0 ? (
           <div className="log-line">
             <span className="log-message">
               {sourceLogs.length === 0
-                ? "暂无日志。连接服务器后会在这里出现。"
-                : "没有符合当前筛选条件的日志。"}
+                ? t("logs.empty")
+                : t("logs.noMatch")}
             </span>
           </div>
         ) : (
@@ -195,7 +198,7 @@ export function LogsPanel({
             >
               <span className="log-time">
                 {entry.timestamp.includes("T")
-                  ? new Date(entry.timestamp).toLocaleTimeString("zh-CN", {
+                  ? new Date(entry.timestamp).toLocaleTimeString(locale, {
                       hour12: false,
                     })
                   : entry.timestamp}

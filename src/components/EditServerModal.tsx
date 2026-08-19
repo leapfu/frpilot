@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { useT } from "../i18n";
 import type { RuntimePolicy, RuntimeSummary, ServerProfile } from "../types/domain";
 import { useEscapeKey } from "../lib/useEscapeKey";
 
@@ -35,6 +36,7 @@ export function EditServerModal({
   onSubmit,
   onDelete,
 }: EditServerModalProps) {
+  const t = useT();
   useEscapeKey(!busy, onClose);
   const [name, setName] = useState(profile.name);
   const [serverAddr, setServerAddr] = useState(profile.serverAddr);
@@ -95,7 +97,7 @@ export function EditServerModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭编辑服务器"
+        aria-label={t("modal.editServer.closeAria")}
         onClick={onClose}
       />
       <form
@@ -107,14 +109,14 @@ export function EditServerModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">EDIT PROFILE</span>
-            <h2>编辑服务器</h2>
-            <p>可修改地址、运行时绑定；认证令牌留空则保持不变。</p>
+            <h2>{t("modal.editServer.title")}</h2>
+            <p>{t("modal.editServer.subtitle")}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -122,7 +124,7 @@ export function EditServerModal({
 
         <div className="form-grid">
           <label>
-            <span>名称</span>
+            <span>{t("common.name")}</span>
             <input
               required
               maxLength={80}
@@ -131,7 +133,7 @@ export function EditServerModal({
             />
           </label>
           <label>
-            <span>服务器地址</span>
+            <span>{t("common.serverAddr")}</span>
             <input
               required
               value={serverAddr}
@@ -139,7 +141,7 @@ export function EditServerModal({
             />
           </label>
           <label>
-            <span>端口</span>
+            <span>{t("common.port")}</span>
             <input
               required
               type="number"
@@ -150,40 +152,40 @@ export function EditServerModal({
             />
           </label>
           <label>
-            <span>认证令牌（可选）</span>
+            <span>{t("modal.editServer.tokenOptional")}</span>
             <input
               type="password"
               value={token}
               onChange={(event) => setToken(event.target.value)}
-              placeholder="留空表示不修改"
+              placeholder={t("modal.editServer.tokenPlaceholder")}
               autoComplete="off"
             />
           </label>
           <label>
-            <span>运行时策略</span>
+            <span>{t("common.runtimePolicy")}</span>
             <select
               value={runtimePolicy}
               onChange={(event) =>
                 setRuntimePolicy(event.target.value as RuntimePolicy)
               }
             >
-              <option value="recommended">跟随推荐版本</option>
-              <option value="pinned">固定已安装版本</option>
+              <option value="recommended">{t("common.runtimeRecommended")}</option>
+              <option value="pinned">{t("common.runtimePinned")}</option>
             </select>
           </label>
           {runtimePolicy === "pinned" && (
             <label>
-              <span>固定运行时</span>
+              <span>{t("common.runtimePinnedLabel")}</span>
               <select
                 required
                 value={runtimeId}
                 onChange={(event) => setRuntimeId(event.target.value)}
               >
-                <option value="">选择已安装版本</option>
+                <option value="">{t("common.selectInstalledVersion")}</option>
                 {runtimes.map((runtime) => (
                   <option key={runtime.id} value={runtime.id}>
                     frpc {runtime.version} · {runtime.source}
-                    {runtime.recommended ? " · 推荐" : ""}
+                    {runtime.recommended ? t("common.recommendedSuffix") : ""}
                   </option>
                 ))}
               </select>
@@ -192,9 +194,7 @@ export function EditServerModal({
           {(runtimePolicy !== profile.runtimePolicy ||
             (runtimePolicy === "pinned" &&
               runtimeId !== (profile.runtimeId ?? ""))) && (
-            <p className="form-hint">
-              保存时会用目标运行时验证配置；若服务器正在连接会短暂重连，失败将自动回滚。
-            </p>
+            <p className="form-hint">{t("modal.editServer.runtimeSwitchHint")}</p>
           )}
           <label className="checkbox-row">
             <input
@@ -202,10 +202,10 @@ export function EditServerModal({
               checked={autoStart}
               onChange={(event) => setAutoStart(event.target.checked)}
             />
-            <span>应用启动时自动连接</span>
+            <span>{t("modal.editServer.autoStart")}</span>
           </label>
           <label>
-            <span>额外启动延迟（秒）</span>
+            <span>{t("modal.editServer.extraDelay")}</span>
             <input
               type="number"
               min={0}
@@ -221,14 +221,14 @@ export function EditServerModal({
               checked={reconnectEnabled}
               onChange={(event) => setReconnectEnabled(event.target.checked)}
             />
-            <span>异常退出后自动重连</span>
+            <span>{t("modal.editServer.reconnect")}</span>
           </label>
           <label>
-            <span>备注</span>
+            <span>{t("modal.editServer.note")}</span>
             <input
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="可选"
+              placeholder={t("modal.editServer.notePlaceholder")}
             />
           </label>
         </div>
@@ -244,7 +244,7 @@ export function EditServerModal({
                 disabled={busy}
                 onClick={() => setConfirmDelete(true)}
               >
-                删除服务器
+                {t("modal.editServer.delete")}
               </button>
             ) : (
               <button
@@ -253,16 +253,16 @@ export function EditServerModal({
                 disabled={busy}
                 onClick={() => void onDelete()}
               >
-                确认删除
+                {t("common.confirmDelete")}
               </button>
             )}
           </div>
           <div className="footer-actions">
             <button className="secondary-button" type="button" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "保存中…" : "保存更改"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
           </div>
         </div>

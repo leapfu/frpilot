@@ -4,6 +4,7 @@ mod desktop;
 mod domain;
 mod error;
 mod frpc;
+mod i18n;
 mod infrastructure;
 
 use std::sync::{Arc, Mutex};
@@ -130,6 +131,7 @@ pub fn run() {
             None::<Vec<&'static str>>,
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_data_dir = open_app_data(app)
                 .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
@@ -287,6 +289,7 @@ pub fn run() {
             commands::connection::stop_all_profiles,
             commands::connection::recent_logs,
             commands::connection::nudge_connections,
+            commands::updater::check_for_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Frpilot");

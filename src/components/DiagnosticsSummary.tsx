@@ -1,4 +1,5 @@
 import type { DiagnosticsReport } from "../types/domain";
+import { useLocale, useT } from "../i18n";
 
 export function nextStepHints(report: DiagnosticsReport | null): string[] {
   if (!report) {
@@ -35,6 +36,8 @@ export function DiagnosticsSummary({
 }) {
   const failCount = report.checks.filter((check) => check.status === "fail").length;
   const warnCount = report.checks.filter((check) => check.status === "warn").length;
+  const t = useT();
+  const locale = useLocale();
   const steps = nextStepHints(report);
 
   return (
@@ -42,17 +45,17 @@ export function DiagnosticsSummary({
       <div className="diagnostics-summary">
         <div>
           <strong>
-            {profileName ?? "服务器"} ·{" "}
+            {profileName ?? t("common.server")} ·{" "}
             {failCount === 0 && warnCount === 0
-              ? "全部通过"
-              : `${failCount} 项失败 · ${warnCount} 项警告`}
+              ? t("diagnostics.allPassed")
+              : t("diagnostics.failWarnCount", { fail: failCount, warn: warnCount })}
           </strong>
-          <span>完成于 {new Date(report.finishedAt).toLocaleString()}</span>
+          <span>{t("diagnostics.finishedAt", { datetime: new Date(report.finishedAt).toLocaleString(locale) })}</span>
         </div>
       </div>
       {steps.length > 0 && (
-        <div className="diagnostics-next-steps" role="region" aria-label="建议下一步">
-          <strong>建议下一步</strong>
+        <div className="diagnostics-next-steps" role="region" aria-label={t("diagnostics.nextStepsAria")}>
+          <strong>{t("diagnostics.nextSteps")}</strong>
           <ol>
             {steps.map((step) => (
               <li key={step}>{step}</li>
@@ -66,7 +69,7 @@ export function DiagnosticsSummary({
                   className="secondary-button compact"
                   onClick={onOpenProfile}
                 >
-                  编辑服务器
+                  {t("common.editServer")}
                 </button>
               )}
               {onOpenRuntimes && (
@@ -75,7 +78,7 @@ export function DiagnosticsSummary({
                   className="secondary-button compact"
                   onClick={onOpenRuntimes}
                 >
-                  去运行时
+                  {t("diagnostics.goRuntimes")}
                 </button>
               )}
               {onOpenLogs && (
@@ -84,7 +87,7 @@ export function DiagnosticsSummary({
                   className="secondary-button compact"
                   onClick={onOpenLogs}
                 >
-                  查看日志
+                  {t("common.viewLogs")}
                 </button>
               )}
             </div>

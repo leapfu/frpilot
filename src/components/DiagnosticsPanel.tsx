@@ -9,11 +9,13 @@ import type {
   RuntimeSummary,
   ServerProfileSummary,
 } from "../types/domain";
+import { useT } from "../i18n";
 
 interface DiagnosticsPanelProps {
   profiles: ServerProfileSummary[];
   runtimes: RuntimeSummary[];
   liveMode: boolean;
+  footnote?: string;
   onOpenProfile: (profile: ServerProfileSummary) => void;
   onOpenRuntimes?: () => void;
   onOpenLogs?: () => void;
@@ -24,11 +26,13 @@ export function DiagnosticsPanel({
   profiles,
   runtimes,
   liveMode,
+  footnote,
   onOpenProfile,
   onOpenRuntimes,
   onOpenLogs,
   onError,
 }: DiagnosticsPanelProps) {
+  const t = useT();
   const [profileId, setProfileId] = useState(profiles[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<DiagnosticsReport | null>(null);
@@ -49,7 +53,7 @@ export function DiagnosticsPanel({
 
   async function handleRun() {
     if (!profileId || !isTauri()) {
-      onError("请在桌面应用中选择服务器并运行诊断");
+      onError(t("common.desktopOnly.runDiagnosticsSelect"));
       return;
     }
     setBusy(true);
@@ -69,31 +73,31 @@ export function DiagnosticsPanel({
         <div className="section-heading">
           <div>
             <span className="eyebrow">SERVER DIAGNOSTICS</span>
-            <h2>连接诊断</h2>
-            <p>检查运行时、Token、DNS、frps 端口与本地隧道服务，无需先启动连接。</p>
+            <h2>{t("diagnostics.heading")}</h2>
+            <p>{t("diagnostics.subtitle")}</p>
           </div>
         </div>
 
         {!liveMode && (
-          <p className="form-hint">浏览器预览模式下无法运行诊断，请使用桌面客户端。</p>
+          <p className="form-hint">{t("diagnostics.previewHint")}</p>
         )}
 
         {liveMode && profiles.length === 0 && (
-          <p className="form-hint">请先添加服务器，再运行诊断。</p>
+          <p className="form-hint">{t("diagnostics.needServer")}</p>
         )}
 
         {liveMode && profiles.length > 0 && (
           <>
             <div className="diagnostics-toolbar">
               <label className="diagnostics-select">
-                <span>目标服务器</span>
+                <span>{t("diagnostics.targetServer")}</span>
                 <select
                   value={profileId}
                   onChange={(event) => {
                     setProfileId(event.target.value);
                     setReport(null);
                   }}
-                  aria-label="选择要诊断的服务器"
+                  aria-label={t("diagnostics.selectServerAria")}
                 >
                   {profiles.map((profile) => (
                     <option key={profile.id} value={profile.id}>
@@ -109,7 +113,7 @@ export function DiagnosticsPanel({
                 onClick={() => void handleRun()}
               >
                 <Play size={16} fill="currentColor" />
-                {busy ? "诊断中…" : report ? "重新诊断" : "开始诊断"}
+                {busy ? t("diagnostics.running") : report ? t("common.rediagnose") : t("common.startDiagnose")}
               </button>
               {selectedProfile && (
                 <button
@@ -117,7 +121,7 @@ export function DiagnosticsPanel({
                   type="button"
                   onClick={() => onOpenProfile(selectedProfile)}
                 >
-                  打开详情
+                  {t("diagnostics.openDetails")}
                 </button>
               )}
             </div>
@@ -145,11 +149,11 @@ export function DiagnosticsPanel({
         <div className="section-heading">
           <div>
             <span className="eyebrow">CAPABILITY MATRIX</span>
-            <h2>运行时能力矩阵</h2>
-            <p>对比已安装 frpc 版本对各类代理的支持情况。</p>
+            <h2>{t("diagnostics.matrixHeading")}</h2>
+            <p>{t("diagnostics.matrixSubtitle")}</p>
           </div>
         </div>
-        <CapabilityMatrix runtimes={runtimes} />
+        <CapabilityMatrix runtimes={runtimes} footnote={footnote} />
       </section>
     </div>
   );

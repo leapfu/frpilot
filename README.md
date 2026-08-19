@@ -50,12 +50,12 @@
 | 能力 | 说明 |
 | --- | --- |
 | 服务器档案 | 多台 frps 独立管理，一档一进程 |
-| 隧道 | TCP / UDP / HTTP / HTTPS（含 subdomain、locations） |
+| 隧道 | TCP / UDP / HTTP / HTTPS / STCP / XTCP（含 subdomain、locations、secretKey） |
 | 运行时 | 官方版本下载（SHA-256）、本机发现、自定义导入；引用保护 |
 | 连接 | 启停重启、自动重连、永久错误分类、frps 可达性探测 |
 | 配置 | 表单编辑 → 按版本生成 TOML；导入、脱敏导出、备份恢复 |
 | 日志与诊断 | 过滤 / 搜索、轮转落盘、本地端口检查、配置 verify |
-| 桌面 | 托盘按服务器启停、开机启动、通知、深色模式、⌘K 命令面板 |
+| 桌面 | 托盘按服务器启停、开机启动、通知、深色模式、⌘K、中英导航骨架、检查更新 |
 
 **不做的事：** 不托管 / 不售卖 frps，不做账号与云同步，不重写 FRP 协议——只做本地配置与进程控制层。
 
@@ -125,6 +125,7 @@ npm run tauri build
 - Windows `.msi` / NSIS `.exe`
 
 - 当前为**未签名**测试包；正式签名计划见 [版本路线](docs/roadmap.md) v0.5.0
+- 「设置 → 检查应用更新」读取 GitHub Releases 的 `latest.json`。真正安装更新还需要发布时配置 `TAURI_SIGNING_PRIVATE_KEY`，并把公钥写入 `src-tauri/tauri.conf.json`
 - macOS 可能提示无法验证开发者：在「隐私与安全性」中仍允许，或执行  
   `xattr -dr com.apple.quarantine /path/to/Frpilot.app`
 - Windows SmartScreen 可能拦截：仅在信任构建来源时选择「仍要运行」

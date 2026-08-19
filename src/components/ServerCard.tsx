@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Server,
 } from "lucide-react";
+import { useT } from "../i18n";
 import { formatUptime } from "../lib/format";
 import type { ServerProfileSummary } from "../types/domain";
 import { StatusPill } from "./StatusPill";
@@ -42,6 +43,7 @@ export function ServerCard({
   onToggleConnection,
   onRetry,
 }: ServerCardProps) {
+  const t = useT();
   const isRunning =
     profile.state === "running" || profile.state === "reconnecting";
   const isTransient =
@@ -69,8 +71,8 @@ export function ServerCard({
         <button
           className="icon-button"
           type="button"
-          aria-label={`复制 ${profile.name} 的服务器地址`}
-          title="复制地址"
+          aria-label={t("servers.copyAddressAria", { name: profile.name })}
+          title={t("servers.copyAddressTitle")}
           onClick={() => navigator.clipboard?.writeText(profile.address).catch(() => undefined)}
         >
           <Copy size={16} />
@@ -87,14 +89,14 @@ export function ServerCard({
           <span>
             <Clock3 size={14} />
             <strong>{formatUptime(profile.uptime, now) ?? profile.uptime}</strong>
-            <small>已运行</small>
+            <small>{t("servers.uptime")}</small>
           </span>
         )}
         {isRunning && typeof profile.latency === "number" && (
           <span>
             <Activity size={14} />
             <strong>{profile.latency} ms</strong>
-            <small>连接延迟</small>
+            <small>{t("servers.latency")}</small>
           </span>
         )}
       </div>
@@ -102,25 +104,25 @@ export function ServerCard({
       {hasError && (
         <div className="error-callout">
           <div>
-            <strong>连接失败</strong>
-            <p>{profile.lastError ?? "请检查认证令牌、运行时和网络后重试。"}</p>
+            <strong>{t("servers.connectFailed")}</strong>
+            <p>{profile.lastError ?? t("servers.connectFailedFallback")}</p>
           </div>
           <button
             type="button"
             className="text-button danger-text"
             onClick={() => onRetry?.(profile)}
           >
-            重试连接
+            {t("servers.retryConnect")}
             <ArrowRight size={14} />
           </button>
         </div>
       )}
 
-      <div className="tunnel-list" aria-label={`${profile.name} 的隧道`}>
+      <div className="tunnel-list" aria-label={t("servers.tunnelsAria", { name: profile.name })}>
         {profile.tunnels.length === 0 && (
           <div className="tunnel-row">
             <span className="tunnel-state tunnel-offline" aria-hidden="true" />
-            <span className="tunnel-name">暂无隧道</span>
+            <span className="tunnel-name">{t("common.noTunnels")}</span>
           </div>
         )}
         {profile.tunnels.map((tunnel) => (
@@ -139,8 +141,10 @@ export function ServerCard({
 
       <div className="server-card-footer">
         <span className="tunnel-count">
-          {profile.tunnels.filter((tunnel) => tunnel.state === "online").length}/
-          {profile.tunnels.length} 条隧道在线
+          {t("servers.tunnelsOnlineCount", {
+            online: profile.tunnels.filter((tunnel) => tunnel.state === "online").length,
+            total: profile.tunnels.length,
+          })}
         </span>
         <div className="server-actions">
           <button
@@ -156,7 +160,9 @@ export function ServerCard({
             ) : (
               <Play size={15} />
             )}
-            {isRunning || profile.state === "stopping" ? "停止" : "连接"}
+            {isRunning || profile.state === "stopping"
+              ? t("servers.stop")
+              : t("servers.connect")}
           </button>
           {hasError && (
             <button
@@ -166,7 +172,7 @@ export function ServerCard({
               onClick={() => onRetry?.(profile)}
             >
               <RotateCcw size={15} />
-              重试
+              {t("servers.retry")}
             </button>
           )}
           <button
@@ -174,7 +180,7 @@ export function ServerCard({
             type="button"
             onClick={() => onSelect(profile)}
           >
-            查看详情
+            {t("servers.viewDetails")}
             <ArrowRight size={15} />
           </button>
         </div>

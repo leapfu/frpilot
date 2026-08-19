@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { X } from "lucide-react";
+import { useT } from "../i18n";
 import type { RuntimePolicy, RuntimeSummary } from "../types/domain";
 import { useEscapeKey } from "../lib/useEscapeKey";
 
@@ -25,6 +26,7 @@ export function AddServerModal({
   onClose,
   onSubmit,
 }: AddServerModalProps) {
+  const t = useT();
   useEscapeKey(!busy, onClose);
   const [name, setName] = useState("");
   const [serverAddr, setServerAddr] = useState("");
@@ -54,7 +56,7 @@ export function AddServerModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭添加服务器"
+        aria-label={t("modal.addServer.closeAria")}
         onClick={onClose}
       />
       <form
@@ -66,14 +68,14 @@ export function AddServerModal({
         <div className="drawer-header">
           <div>
             <span className="eyebrow">NEW PROFILE</span>
-            <h2>添加服务器</h2>
-            <p>认证令牌会写入系统凭据库，不会进入本地数据库。</p>
+            <h2>{t("modal.addServer.title")}</h2>
+            <p>{t("modal.addServer.subtitle")}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -81,17 +83,17 @@ export function AddServerModal({
 
         <div className="form-grid">
           <label>
-            <span>名称</span>
+            <span>{t("common.name")}</span>
             <input
               required
               maxLength={80}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="家庭服务器"
+              placeholder={t("modal.addServer.namePlaceholder")}
             />
           </label>
           <label>
-            <span>服务器地址</span>
+            <span>{t("common.serverAddr")}</span>
             <input
               required
               value={serverAddr}
@@ -100,7 +102,7 @@ export function AddServerModal({
             />
           </label>
           <label>
-            <span>端口</span>
+            <span>{t("common.port")}</span>
             <input
               required
               type="number"
@@ -111,41 +113,41 @@ export function AddServerModal({
             />
           </label>
           <label>
-            <span>认证令牌</span>
+            <span>{t("common.token")}</span>
             <input
               required
               type="password"
               value={token}
               onChange={(event) => setToken(event.target.value)}
-              placeholder="服务器认证令牌"
+              placeholder={t("modal.addServer.tokenPlaceholder")}
               autoComplete="off"
             />
           </label>
           <label>
-            <span>运行时策略</span>
+            <span>{t("common.runtimePolicy")}</span>
             <select
               value={runtimePolicy}
               onChange={(event) =>
                 setRuntimePolicy(event.target.value as RuntimePolicy)
               }
             >
-              <option value="recommended">跟随推荐版本</option>
-              <option value="pinned">固定已安装版本</option>
+              <option value="recommended">{t("common.runtimeRecommended")}</option>
+              <option value="pinned">{t("common.runtimePinned")}</option>
             </select>
           </label>
           {runtimePolicy === "pinned" && (
             <label>
-              <span>固定运行时</span>
+              <span>{t("common.runtimePinnedLabel")}</span>
               <select
                 required
                 value={runtimeId}
                 onChange={(event) => setRuntimeId(event.target.value)}
               >
-                <option value="">选择已安装版本</option>
+                <option value="">{t("common.selectInstalledVersion")}</option>
                 {runtimes.map((runtime) => (
                   <option key={runtime.id} value={runtime.id}>
                     frpc {runtime.version} · {runtime.source}
-                    {runtime.recommended ? " · 推荐" : ""}
+                    {runtime.recommended ? t("common.recommendedSuffix") : ""}
                   </option>
                 ))}
               </select>
@@ -157,10 +159,10 @@ export function AddServerModal({
 
         <div className="drawer-footer">
           <button className="secondary-button" type="button" onClick={onClose}>
-            取消
+            {t("common.cancel")}
           </button>
           <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? "保存中…" : "保存服务器"}
+            {busy ? t("common.saving") : t("modal.addServer.save")}
           </button>
         </div>
       </form>

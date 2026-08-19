@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { checkLocalPort, isTauri } from "../lib/tauri";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import type { ProxyType } from "../types/domain";
+import { useT } from "../i18n";
 
 export interface TunnelFormInput {
   name: string;
@@ -13,6 +14,9 @@ export interface TunnelFormInput {
   customDomains?: string[];
   subdomain?: string;
   locations?: string[];
+  secretKey?: string;
+  role?: "server" | "visitor";
+  serverName?: string;
   enabled: boolean;
 }
 
@@ -41,6 +45,7 @@ export function TunnelModal({
   onSubmit,
   onDelete,
 }: TunnelModalProps) {
+  const t = useT();
   useEscapeKey(!busy, onClose);
   const [name, setName] = useState(initial?.name ?? "");
   const [proxyType, setProxyType] = useState<ProxyType>(initial?.type ?? "tcp");
@@ -56,6 +61,11 @@ export function TunnelModal({
   const [locations, setLocations] = useState(
     (initial?.locations ?? []).join(", "),
   );
+  const [secretKey, setSecretKey] = useState(initial?.secretKey ?? "");
+  const [role, setRole] = useState<"server" | "visitor">(
+    initial?.role ?? "server",
+  );
+  const [serverName, setServerName] = useState(initial?.serverName ?? "");
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [profileId, setProfileId] = useState(
     initialProfileId ?? profiles?.[0]?.id ?? "",
@@ -73,6 +83,9 @@ export function TunnelModal({
     setCustomDomains((initial?.customDomains ?? []).join(", "));
     setSubdomain(initial?.subdomain ?? "");
     setLocations((initial?.locations ?? []).join(", "));
+    setSecretKey(initial?.secretKey ?? "");
+    setRole(initial?.role ?? "server");
+    setServerName(initial?.serverName ?? "");
     setEnabled(initial?.enabled ?? true);
     setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
     setConfirmDelete(false);
@@ -81,10 +94,12 @@ export function TunnelModal({
 
   const needsRemotePort = proxyType === "tcp" || proxyType === "udp";
   const needsDomains = proxyType === "http" || proxyType === "https";
+  const needsSecret = proxyType === "stcp" || proxyType === "xtcp";
+  const isVisitor = needsSecret && role === "visitor";
 
   async function handleCheckPort() {
     if (!isTauri()) {
-      setPortHint("请在桌面应用中检查端口");
+      setPortHint(t("common.desktopOnly.checkPort"));
       return;
     }
     setPortBusy(true);
@@ -112,6 +127,12 @@ export function TunnelModal({
     if (needsDomains && domains.length === 0 && !subdomain.trim()) {
       return;
     }
+    if (needsSecret && !secretKey.trim()) {
+      return;
+    }
+    if (isVisitor && !serverName.trim()) {
+      return;
+    }
     await onSubmit({
       name: name.trim(),
       type: proxyType,
@@ -121,6 +142,9 @@ export function TunnelModal({
       customDomains: needsDomains ? domains : undefined,
       subdomain: needsDomains ? subdomain.trim() || undefined : undefined,
       locations: needsDomains ? locationList : undefined,
+      secretKey: needsSecret ? secretKey.trim() : undefined,
+      role: needsSecret ? role : undefined,
+      serverName: needsSecret && isVisitor ? serverName.trim() : undefined,
       enabled,
       profileId: mode === "create" ? profileId : undefined,
     });
@@ -136,7 +160,7 @@ export function TunnelModal({
       <button
         type="button"
         className="drawer-backdrop"
-        aria-label="关闭隧道编辑"
+        aria-label={t("modal.tunnel.closeAria")}
         onClick={onClose}
       />
       <form
@@ -151,15 +175,17 @@ export function TunnelModal({
               {mode === "create" ? "NEW TUNNEL" : "EDIT TUNNEL"}
             </span>
             <h2>
-              {mode === "create" ? `添加 ${typeLabel} 隧道` : `编辑 ${typeLabel} 隧道`}
+              {mode === "create"
+                ? t("modal.tunnel.addTitle", { type: typeLabel })
+                : t("modal.tunnel.editTitle", { type: typeLabel })}
             </h2>
-            <p>绑定到服务器「{titleProfile}」。</p>
+            <p>{t("modal.tunnel.bindTo", { name: titleProfile })}</p>
           </div>
           <button
             type="button"
             className="icon-button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>
@@ -168,7 +194,7 @@ export function TunnelModal({
         <div className="form-grid">
           {showProfilePicker && (
             <label>
-              <span>服务器</span>
+              <span>{t("common.server")}</span>
               <select
                 required
                 value={profileId}
@@ -183,7 +209,7 @@ export function TunnelModal({
             </label>
           )}
           <label>
-            <span>类型</span>
+            <span>{t("modal.tunnel.type")}</span>
             <select
               value={proxyType}
               disabled={mode === "edit"}
@@ -193,10 +219,12 @@ export function TunnelModal({
               <option value="udp">UDP</option>
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
+              <option value="stcp">STCP</option>
+              <option value="xtcp">XTCP</option>
             </select>
           </label>
           <label>
-            <span>名称</span>
+            <span>{t("common.name")}</span>
             <input
               required
               maxLength={64}
@@ -206,7 +234,7 @@ export function TunnelModal({
             />
           </label>
           <label>
-            <span>本地地址</span>
+            <span>{isVisitor ? t("modal.tunnel.bindAddr") : t("modal.tunnel.localAddr")}</span>
             <input
               required
               value={localIp}
@@ -214,7 +242,7 @@ export function TunnelModal({
             />
           </label>
           <label>
-            <span>本地端口</span>
+            <span>{isVisitor ? t("modal.tunnel.bindPort") : t("modal.tunnel.localPort")}</span>
             <input
               required
               type="number"
@@ -224,7 +252,7 @@ export function TunnelModal({
               onChange={(event) => setLocalPort(event.target.value)}
             />
           </label>
-          {proxyType !== "udp" && (
+          {proxyType !== "udp" && !isVisitor && (
             <div className="full-span port-check-row">
               <button
                 className="secondary-button"
@@ -232,14 +260,14 @@ export function TunnelModal({
                 disabled={busy || portBusy}
                 onClick={() => void handleCheckPort()}
               >
-                {portBusy ? "检查中…" : "检查本地端口"}
+                {portBusy ? t("modal.tunnel.checkingPort") : t("modal.tunnel.checkPort")}
               </button>
               {portHint && <p className="form-hint">{portHint}</p>}
             </div>
           )}
           {needsRemotePort && (
             <label>
-              <span>远程端口</span>
+              <span>{t("modal.tunnel.remotePort")}</span>
               <input
                 required
                 type="number"
@@ -253,7 +281,7 @@ export function TunnelModal({
           {needsDomains && (
             <>
               <label>
-                <span>自定义域名</span>
+                <span>{t("modal.tunnel.customDomains")}</span>
                 <input
                   value={customDomains}
                   onChange={(event) => setCustomDomains(event.target.value)}
@@ -261,15 +289,15 @@ export function TunnelModal({
                 />
               </label>
               <label>
-                <span>子域名</span>
+                <span>{t("modal.tunnel.subdomain")}</span>
                 <input
                   value={subdomain}
                   onChange={(event) => setSubdomain(event.target.value)}
-                  placeholder="web（与自定义域名二选一或同时填写）"
+                  placeholder={t("modal.tunnel.subdomainPlaceholder")}
                 />
               </label>
               <label className="full-span">
-                <span>路径 locations（可选）</span>
+                <span>{t("modal.tunnel.locations")}</span>
                 <input
                   value={locations}
                   onChange={(event) => setLocations(event.target.value)}
@@ -277,7 +305,51 @@ export function TunnelModal({
                 />
               </label>
               <p className="form-hint full-span">
-                HTTP/HTTPS 需至少填写自定义域名或子域名之一。
+                {t("modal.tunnel.httpNeedDomain")}
+              </p>
+            </>
+          )}
+          {needsSecret && (
+            <>
+              <label>
+                <span>{t("modal.tunnel.role")}</span>
+                <select
+                  value={role}
+                  onChange={(event) =>
+                    setRole(event.target.value as "server" | "visitor")
+                  }
+                  aria-label={t("modal.tunnel.roleAria")}
+                >
+                  <option value="server">{t("modal.tunnel.roleServer")}</option>
+                  <option value="visitor">{t("modal.tunnel.roleVisitor")}</option>
+                </select>
+              </label>
+              <label>
+                <span>secretKey</span>
+                <input
+                  required
+                  type="password"
+                  autoComplete="off"
+                  value={secretKey}
+                  onChange={(event) => setSecretKey(event.target.value)}
+                  placeholder={t("modal.tunnel.secretPlaceholder")}
+                />
+              </label>
+              {isVisitor && (
+                <label>
+                  <span>{t("modal.tunnel.peerServerName")}</span>
+                  <input
+                    required
+                    value={serverName}
+                    onChange={(event) => setServerName(event.target.value)}
+                    placeholder={t("modal.tunnel.peerNamePlaceholder")}
+                  />
+                </label>
+              )}
+              <p className="form-hint full-span">
+                {isVisitor
+                  ? t("modal.tunnel.visitorHint")
+                  : t("modal.tunnel.serverHint")}
               </p>
             </>
           )}
@@ -287,7 +359,7 @@ export function TunnelModal({
               checked={enabled}
               onChange={(event) => setEnabled(event.target.checked)}
             />
-            <span>启用此隧道</span>
+            <span>{t("modal.tunnel.enabled")}</span>
           </label>
         </div>
 
@@ -304,7 +376,7 @@ export function TunnelModal({
                     disabled={busy}
                     onClick={() => setConfirmDelete(true)}
                   >
-                    删除隧道
+                    {t("modal.tunnel.delete")}
                   </button>
                 ) : (
                   <button
@@ -313,7 +385,7 @@ export function TunnelModal({
                     disabled={busy}
                     onClick={() => void onDelete()}
                   >
-                    确认删除
+                    {t("common.confirmDelete")}
                   </button>
                 )}
               </>
@@ -321,10 +393,10 @@ export function TunnelModal({
           </div>
           <div className="footer-actions">
             <button className="secondary-button" type="button" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "保存中…" : mode === "create" ? "创建隧道" : "保存更改"}
+              {busy ? t("common.saving") : mode === "create" ? t("modal.tunnel.create") : t("common.save")}
             </button>
           </div>
         </div>

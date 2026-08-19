@@ -31,7 +31,7 @@ pub fn update_settings(
         settings.default_start_delay_seconds = default_start_delay_seconds.min(600);
     }
     if let Some(locale) = request.locale {
-        settings.locale = locale;
+        settings.locale = normalize_locale(&locale)?;
     }
     if let Some(theme) = request.theme {
         let normalized = theme.to_ascii_lowercase();
@@ -56,6 +56,13 @@ pub fn update_settings(
     }
     settings_store::save(app_data_dir, &settings)?;
     Ok(settings)
+}
+
+fn normalize_locale(locale: &str) -> AppResult<String> {
+    match locale.trim() {
+        "zh-CN" | "en-US" => Ok(locale.trim().to_string()),
+        _ => Err(AppError::Validation("locale must be zh-CN or en-US".into())),
+    }
 }
 
 fn normalize_log_level(level: &str) -> AppResult<String> {

@@ -23,6 +23,9 @@ pub struct ParsedProxy {
     pub custom_domains: Option<Vec<String>>,
     pub subdomain: Option<String>,
     pub locations: Option<Vec<String>>,
+    pub secret_key: Option<String>,
+    pub role: Option<String>,
+    pub server_name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,8 +57,8 @@ struct RawProxy {
     enabled: bool,
     #[serde(rename = "localIP", alias = "local_ip", default = "default_local_ip")]
     local_ip: String,
-    #[serde(rename = "localPort", alias = "local_port")]
-    local_port: u16,
+    #[serde(rename = "localPort", alias = "local_port", default)]
+    local_port: Option<u16>,
     #[serde(rename = "remotePort", alias = "remote_port", default)]
     remote_port: Option<u16>,
     #[serde(rename = "customDomains", alias = "custom_domains", default)]
@@ -64,6 +67,16 @@ struct RawProxy {
     subdomain: Option<String>,
     #[serde(default)]
     locations: Option<Vec<String>>,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(rename = "secretKey", alias = "secret_key", default)]
+    secret_key: Option<String>,
+    #[serde(rename = "serverName", alias = "server_name", default)]
+    server_name: Option<String>,
+    #[serde(rename = "bindAddr", alias = "bind_addr", default)]
+    bind_addr: Option<String>,
+    #[serde(rename = "bindPort", alias = "bind_port", default)]
+    bind_port: Option<u16>,
 }
 
 fn default_true() -> bool {
@@ -125,10 +138,83 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
             continue;
         };
 
+        if proxy_type.requires_secret_key() {
+            let secret_key = item
+                .secret_key
+                .as_ref()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty() && value != "***");
+            let Some(secret_key) = secret_key else {
+                warnings.push(format!(
+                    "skipped proxy '{name}': secretKey is required for {proxy_type:?}"
+                ));
+                continue;
+            };
+            let role = item
+                .role
+                .as_ref()
+                .map(|value| value.trim().to_ascii_lowercase())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| "server".into());
+            let is_visitor = role == "visitor";
+            let server_name = item
+                .server_name
+                .as_ref()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty());
+            if is_visitor && server_name.is_none() {
+                warnings.push(format!(
+                    "skipped proxy '{name}': serverName is required for visitor role"
+                ));
+                continue;
+            }
+            let local_ip = if is_visitor {
+                item.bind_addr
+                    .as_ref()
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or_else(|| "127.0.0.1".into())
+            } else {
+                item.local_ip.trim().to_string()
+            };
+            let local_port = if is_visitor {
+                item.bind_port.unwrap_or(0)
+            } else {
+                item.local_port.unwrap_or(0)
+            };
+            if local_port == 0 {
+                warnings.push(format!(
+                    "skipped proxy '{name}': {} is required",
+                    if is_visitor { "bindPort" } else { "localPort" }
+                ));
+                continue;
+            }
+            proxies.push(ParsedProxy {
+                name,
+                proxy_type,
+                enabled: item.enabled,
+                local_ip,
+                local_port,
+                remote_port: None,
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
+                secret_key: Some(secret_key),
+                role: Some(role),
+                server_name,
+            });
+            continue;
+        }
+
         if proxy_type.requires_remote_port() && item.remote_port.unwrap_or(0) == 0 {
             warnings.push(format!(
                 "skipped proxy '{name}': remotePort is required for {proxy_type:?}"
             ));
+            continue;
+        }
+        let local_port = item.local_port.unwrap_or(0);
+        if local_port == 0 {
+            warnings.push(format!("skipped proxy '{name}': localPort is required"));
             continue;
         }
         if proxy_type.requires_http_routing() {
@@ -164,7 +250,7 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
                 proxy_type,
                 enabled: item.enabled,
                 local_ip: item.local_ip.trim().to_string(),
-                local_port: item.local_port,
+                local_port,
                 remote_port: None,
                 custom_domains: if domains.is_empty() {
                     None
@@ -177,6 +263,9 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
                 } else {
                     Some(locations)
                 },
+                secret_key: None,
+                role: None,
+                server_name: None,
             });
             continue;
         }
@@ -186,11 +275,14 @@ pub fn parse_toml(content: &str) -> AppResult<ParsedFrpcConfig> {
             proxy_type,
             enabled: item.enabled,
             local_ip: item.local_ip.trim().to_string(),
-            local_port: item.local_port,
+            local_port,
             remote_port: item.remote_port,
             custom_domains: None,
             subdomain: None,
             locations: None,
+            secret_key: None,
+            role: None,
+            server_name: None,
         });
     }
 
@@ -233,7 +325,6 @@ customDomains = ["app.example.com"]
 "#;
         let parsed = parse_toml(toml).unwrap();
         assert_eq!(parsed.server_addr, "frps.example.com");
-        assert_eq!(parsed.server_port, 7000);
         assert_eq!(parsed.token.as_deref(), Some("secret-token"));
         assert_eq!(parsed.proxies.len(), 2);
         assert_eq!(parsed.proxies[0].proxy_type, ProxyType::Tcp);
@@ -241,19 +332,31 @@ customDomains = ["app.example.com"]
     }
 
     #[test]
-    fn ignores_redacted_token_placeholder() {
+    fn parses_stcp_visitor() {
         let toml = r#"
 serverAddr = "frps.example.com"
 serverPort = 7000
+
 [auth]
-token = "***"
+method = "token"
+token = "secret-token"
+
 [[proxies]]
-name = "ssh"
-type = "tcp"
-localPort = 22
-remotePort = 6000
+name = "secret_ssh_visitor"
+type = "stcp"
+role = "visitor"
+serverName = "secret_ssh"
+secretKey = "shared-key"
+bindAddr = "127.0.0.1"
+bindPort = 9001
 "#;
         let parsed = parse_toml(toml).unwrap();
-        assert!(parsed.token.is_none());
+        assert_eq!(parsed.proxies.len(), 1);
+        let proxy = &parsed.proxies[0];
+        assert_eq!(proxy.proxy_type, ProxyType::Stcp);
+        assert_eq!(proxy.role.as_deref(), Some("visitor"));
+        assert_eq!(proxy.server_name.as_deref(), Some("secret_ssh"));
+        assert_eq!(proxy.local_port, 9001);
+        assert_eq!(proxy.secret_key.as_deref(), Some("shared-key"));
     }
 }

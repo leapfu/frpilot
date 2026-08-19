@@ -1,3 +1,5 @@
+import type { MessageKey } from "../i18n";
+import { translate } from "../i18n";
 import type { RuntimeSummary } from "../types/domain";
 
 export interface CapabilityFeature {
@@ -12,38 +14,38 @@ export const CAPABILITY_FEATURES: CapabilityFeature[] = [
   {
     id: "tcp",
     label: "TCP",
-    description: "端口映射",
+    description: "capability.tcp.desc",
     appSupported: true,
   },
   {
     id: "udp",
     label: "UDP",
-    description: "UDP 转发",
+    description: "capability.udp.desc",
     appSupported: true,
   },
   {
     id: "http",
     label: "HTTP",
-    description: "域名 / 子域名",
+    description: "capability.http.desc",
     appSupported: true,
   },
   {
     id: "https",
     label: "HTTPS",
-    description: "TLS 域名",
+    description: "capability.https.desc",
     appSupported: true,
   },
   {
     id: "stcp",
     label: "STCP",
-    description: "私密访问",
-    appSupported: false,
+    description: "capability.stcp.desc",
+    appSupported: true,
   },
   {
     id: "xtcp",
     label: "XTCP",
-    description: "P2P 穿透",
-    appSupported: false,
+    description: "capability.xtcp.desc",
+    appSupported: true,
   },
 ];
 
@@ -88,18 +90,29 @@ export function runtimeFeatureSupport(
     case "http":
     case "https":
       return versionNumber >= 22_00 ? "yes" : "unknown";
+    case "stcp":
+    case "xtcp":
+      return versionNumber >= 16_00 ? "yes" : "unknown";
     default:
       return "unknown";
   }
 }
 
-export function capabilityCellLabel(cell: CapabilityCell): string {
+export function capabilityCellLabel(
+  cell: CapabilityCell,
+  locale?: string,
+): string {
   switch (cell) {
     case "yes":
-      return "支持";
+      return translate(locale, "capability.yes");
     case "planned":
-      return "规划中";
+      return translate(locale, "capability.planned");
     default:
-      return "待验证";
+      return translate(locale, "capability.unverified");
   }
+}
+
+export function capabilityDescription(featureId: string, locale?: string): string {
+  const key = `capability.${featureId}.desc` as MessageKey;
+  return translate(locale, key);
 }

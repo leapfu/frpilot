@@ -13,6 +13,7 @@ use crate::domain::runtime::{
 use crate::domain::views::{runtime_summary, RuntimeSummaryView};
 use crate::error::{AppError, AppResult};
 use crate::frpc::{process_manager::ProcessRegistry, runtime_discover, runtime_probe};
+use crate::i18n::{t, tf, Locale};
 use crate::infrastructure::database::{runtime_repo, Database};
 use crate::infrastructure::official_releases;
 use crate::infrastructure::paths;
@@ -60,7 +61,7 @@ pub fn ensure_initial_runtime(db: &Database, app_data_dir: &Path) -> AppResult<(
         return Ok(());
     };
 
-    match import_custom_runtime(db, app_data_dir, &candidate.path) {
+    match import_custom_runtime(db, app_data_dir, &candidate.path, Locale::default()) {
         Ok(runtime) => {
             eprintln!(
                 "seeded initial frpc runtime {} ({}) from {}",
@@ -117,6 +118,7 @@ pub fn delete_runtime(
 pub fn cleanup_unused_runtimes(
     db: &Database,
     processes: &Arc<ProcessRegistry>,
+    locale: Locale,
 ) -> AppResult<CleanupUnusedRuntimesResult> {
     let runtimes = runtime_repo::list(db.connection())?;
     let mut deleted = Vec::new();
@@ -143,9 +145,13 @@ pub fn cleanup_unused_runtimes(
 
     Ok(CleanupUnusedRuntimesResult {
         message: if deleted.is_empty() {
-            "没有可清理的未使用运行时".into()
+            t(locale, "runtime.cleanup_none").into()
         } else {
-            format!("已清理 {} 个未使用运行时", deleted.len())
+            tf(
+                locale,
+                "runtime.cleanup_done",
+                &[("n", &deleted.len().to_string())],
+            )
         },
         deleted,
         freed_bytes,
@@ -168,8 +174,9 @@ pub fn download_official_runtime(
     db: &Database,
     app_data_dir: &Path,
     request: DownloadOfficialRequest,
+    locale: Locale,
 ) -> AppResult<RuntimeRecord> {
-    official_releases::download_official_runtime(db, app_data_dir, &request.version)
+    official_releases::download_official_runtime(db, app_data_dir, &request.version, locale)
 }
 
 pub fn resolve_runtime_for_profile(
@@ -204,10 +211,14 @@ pub fn import_custom_runtime(
     db: &Database,
     app_data_dir: &Path,
     source_path: &str,
+    locale: Locale,
 ) -> AppResult<RuntimeRecord> {
-    let probe = runtime_probe::probe(RuntimeProbeRequest {
-        path: source_path.to_string(),
-    });
+    let probe = runtime_probe::probe(
+        RuntimeProbeRequest {
+            path: source_path.to_string(),
+        },
+        locale,
+    );
     if !probe.valid {
         return Err(AppError::Validation(
             probe
@@ -470,7 +481,7 @@ mod tests {
         )
         .unwrap();
 
-        let result = cleanup_unused_runtimes(&db, &processes).unwrap();
+        let result = cleanup_unused_runtimes(&db, &processes, Locale::ZhCn).unwrap();
         assert_eq!(result.deleted.len(), 1);
         assert!(result.deleted[0].contains("custom-free"));
         assert!(runtime_repo::get(db.connection(), "bundled-1")

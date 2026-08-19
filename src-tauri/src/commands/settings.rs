@@ -22,5 +22,6 @@ pub fn update_settings(
     if let Ok(mut guard) = state.settings.lock() {
         *guard = settings.clone();
     }
+    crate::desktop::refresh_tray(&app);
     Ok(settings)
 }

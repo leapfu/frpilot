@@ -5,13 +5,14 @@ use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::application::{config_service, connection_service, profile_service, runtime_service};
 use crate::domain::connection::ProcessState;
 use crate::domain::profile::{RuntimePolicy, ServerProfile};
 use crate::error::{AppError, AppResult};
 use crate::frpc::process_manager::ProcessRegistry;
+use crate::i18n::{t, tf, Locale};
 use crate::infrastructure::credentials::CredentialStore;
 use crate::infrastructure::database::{profile_repo, Database};
 use crate::infrastructure::paths;
@@ -59,6 +60,10 @@ pub fn switch_profile_runtime(
     profile_id: &str,
     request: SwitchProfileRuntimeRequest,
 ) -> AppResult<SwitchProfileRuntimeResult> {
+    let locale = app
+        .try_state::<crate::commands::AppState>()
+        .map(|state| crate::commands::current_locale(&state))
+        .unwrap_or_default();
     let mut profile = profile_service::get_profile(db, profile_id)?;
     validate_binding(&request.runtime_policy, &request.runtime_id)?;
 
@@ -89,7 +94,7 @@ pub fn switch_profile_runtime(
             was_running: false,
             rolled_back: false,
             restarted: false,
-            message: "运行时绑定未变化".into(),
+            message: t(locale, "switch.unchanged").into(),
         });
     }
 
@@ -117,9 +122,10 @@ pub fn switch_profile_runtime(
         Ok(result) => {
             restore_binding(db, profile_id, &binding)?;
             restore_config_file(&config_path, binding.config_bytes.as_deref())?;
-            return Err(AppError::Validation(format!(
-                "目标运行时无法验证当前配置：{}",
-                result.message
+            return Err(AppError::Validation(tf(
+                locale,
+                "switch.verify_failed",
+                &[("error", &result.message)],
             )));
         }
         Err(error) => {
@@ -162,7 +168,7 @@ pub fn switch_profile_runtime(
                 was_running: false,
                 rolled_back: false,
                 restarted: false,
-                message: format!("已切换到运行时 {version}，下次连接时生效"),
+                message: tf(locale, "switch.next_connect", &[("version", &version)]),
             })
         }
         Some(Ok(snapshot)) => {
@@ -178,12 +184,13 @@ pub fn switch_profile_runtime(
                     was_running: true,
                     rolled_back: false,
                     restarted: true,
-                    message: format!("已切换到运行时 {version} 并重新连接"),
+                    message: tf(locale, "switch.reconnected", &[("version", &version)]),
                 })
             } else {
-                let rollback_error = format!(
-                    "新运行时启动后未保持健康（状态：{}）",
-                    snapshot.state.as_str_for_message()
+                let rollback_error = tf(
+                    locale,
+                    "switch.unhealthy",
+                    &[("state", snapshot.state.as_str_for_message())],
                 );
                 rollback_after_failed_start(
                     app,
@@ -200,6 +207,7 @@ pub fn switch_profile_runtime(
                     &verify.runtime_version,
                     was_running,
                     rollback_error,
+                    locale,
                 )
             }
         }
@@ -218,6 +226,7 @@ pub fn switch_profile_runtime(
             &verify.runtime_version,
             was_running,
             error.to_string(),
+            locale,
         ),
     }
 }
@@ -238,6 +247,7 @@ fn rollback_after_failed_start(
     target_runtime_version: &str,
     was_running: bool,
     failure: String,
+    locale: Locale,
 ) -> AppResult<SwitchProfileRuntimeResult> {
     let _ = connection_service::stop_profile(app, app_data_dir, processes, profile_id);
     restore_binding(db, profile_id, binding)?;
@@ -257,17 +267,21 @@ fn rollback_after_failed_start(
             Ok(_) => {
                 restarted = wait_until_healthy(processes, profile_id);
                 if restarted {
-                    rollback_note = "；已回滚并恢复旧运行时连接".into();
+                    rollback_note = t(locale, "switch.rollback_ok").into();
                 } else {
-                    rollback_note = "；已回滚绑定，但旧运行时未能保持连接".into();
+                    rollback_note = t(locale, "switch.rollback_unhealthy").into();
                 }
             }
             Err(error) => {
-                rollback_note = format!("；已回滚绑定，但旧运行时重启失败：{error}");
+                rollback_note = tf(
+                    locale,
+                    "switch.rollback_restart_fail",
+                    &[("error", &error.to_string())],
+                );
             }
         }
     } else {
-        rollback_note = "；已回滚到旧运行时绑定".into();
+        rollback_note = t(locale, "switch.rollback_bound").into();
     }
 
     let profile = profile_service::get_profile(db, profile_id)?;
@@ -280,7 +294,11 @@ fn rollback_after_failed_start(
         was_running,
         rolled_back: true,
         restarted,
-        message: format!("切换失败：{failure}{rollback_note}"),
+        message: tf(
+            locale,
+            "switch.failed",
+            &[("failure", &failure), ("note", &rollback_note)],
+        ),
     })
 }
 

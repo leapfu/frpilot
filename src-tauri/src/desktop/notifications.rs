@@ -1,14 +1,16 @@
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::commands::AppState;
+use crate::commands::{current_locale, AppState};
 use crate::domain::connection::{ConnectionSnapshot, ProcessState};
 use crate::frpc::process_manager::is_permanent_failure_message;
+use crate::i18n::{t, tf};
 
 pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
+    let locale = current_locale(&state);
     let prefs = state
         .settings
         .lock()
@@ -18,34 +20,72 @@ pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) 
 
     let name = profile_display_name(&state, &snapshot.profile_id);
     let (title, body) = match snapshot.state {
-        ProcessState::Running if prefs.connected => {
-            ("连接成功".to_string(), format!("{name} 已连接"))
-        }
+        ProcessState::Running if prefs.connected => (
+            t(locale, "notify.connected_title").to_string(),
+            tf(locale, "notify.connected_body", &[("name", &name)]),
+        ),
         ProcessState::Failed => {
-            let err = snapshot.last_error.as_deref().unwrap_or("未知错误");
+            let err = snapshot
+                .last_error
+                .as_deref()
+                .unwrap_or_else(|| t(locale, "notify.unknown_error"));
             if is_permanent_failure_message(err) {
                 if !prefs.auth_failed {
                     return;
                 }
-                ("认证失败".to_string(), format!("{name}：{err}"))
+                (
+                    t(locale, "notify.auth_title").to_string(),
+                    tf(
+                        locale,
+                        "notify.auth_body",
+                        &[("name", &name), ("error", err)],
+                    ),
+                )
             } else {
                 if !prefs.disconnected {
                     return;
                 }
-                ("连接异常".to_string(), format!("{name}：{err}"))
+                (
+                    t(locale, "notify.error_title").to_string(),
+                    tf(
+                        locale,
+                        "notify.error_body",
+                        &[("name", &name), ("error", err)],
+                    ),
+                )
             }
         }
-        ProcessState::Reconnecting if prefs.disconnected => (
-            "连接中断".to_string(),
-            format!(
-                "{name}：{}",
-                snapshot.last_error.as_deref().unwrap_or("准备自动重连")
-            ),
-        ),
+        ProcessState::Reconnecting if prefs.disconnected => {
+            let err = snapshot
+                .last_error
+                .as_deref()
+                .unwrap_or_else(|| t(locale, "notify.reconnect_ready"));
+            (
+                t(locale, "notify.reconnect_title").to_string(),
+                tf(
+                    locale,
+                    "notify.reconnect_body",
+                    &[("name", &name), ("error", err)],
+                ),
+            )
+        }
         _ => return,
     };
 
     let _ = app.notification().builder().title(title).body(body).show();
+}
+
+pub fn notify_update_available(app: &AppHandle, version: &str) {
+    let locale = app
+        .try_state::<AppState>()
+        .map(|state| current_locale(&state))
+        .unwrap_or_default();
+    let _ = app
+        .notification()
+        .builder()
+        .title(t(locale, "notify.update_title"))
+        .body(tf(locale, "notify.update_body", &[("version", version)]))
+        .show();
 }
 
 fn profile_display_name(state: &AppState, profile_id: &str) -> String {

@@ -4,7 +4,7 @@ use crate::application::config_service::{
     self, ConfigBackupInfo, ConfigDeleteBackupResult, ConfigRestoreResult, ExportConfigResult,
     ImportTomlPreview, ImportTomlRequest, ImportTomlResult,
 };
-use crate::commands::{lock_db, AppState};
+use crate::commands::{current_locale, lock_db, AppState};
 use crate::domain::views::{ConfigPreview, ConfigVerifyResult};
 use crate::error::AppResult;
 use crate::frpc::config_validator;
@@ -93,7 +93,13 @@ pub fn restore_config_backup(
     file_name: String,
 ) -> AppResult<ConfigRestoreResult> {
     let db = lock_db(&state)?;
-    config_service::restore_config_backup(&db, &state.app_data_dir, &profile_id, &file_name)
+    config_service::restore_config_backup(
+        &db,
+        &state.app_data_dir,
+        &profile_id,
+        &file_name,
+        current_locale(&state),
+    )
 }
 
 #[tauri::command]
@@ -103,5 +109,11 @@ pub fn delete_config_backup(
     file_name: String,
 ) -> AppResult<ConfigDeleteBackupResult> {
     let db = lock_db(&state)?;
-    config_service::delete_config_backup(&db, &state.app_data_dir, &profile_id, &file_name)
+    config_service::delete_config_backup(
+        &db,
+        &state.app_data_dir,
+        &profile_id,
+        &file_name,
+        current_locale(&state),
+    )
 }

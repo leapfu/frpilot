@@ -1,5 +1,8 @@
 import type { CommandPaletteItem } from "../components/CommandPalette";
+import type { MessageKey } from "../i18n";
 import type { NavigationId, ServerProfileSummary } from "../types/domain";
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 type TunnelRow = {
   id: string;
@@ -11,6 +14,7 @@ type TunnelRow = {
 };
 
 interface BuildCommandItemsOptions {
+  t: Translate;
   navigation: Array<{ id: NavigationId; label: string }>;
   profiles: ServerProfileSummary[];
   tunnels: TunnelRow[];
@@ -28,27 +32,31 @@ interface BuildCommandItemsOptions {
   onStopAll: () => void;
 }
 
-function connectionActionLabel(state: ServerProfileSummary["state"]): string | null {
+function connectionActionLabel(
+  t: Translate,
+  state: ServerProfileSummary["state"],
+): string | null {
   switch (state) {
     case "running":
     case "reconnecting":
-      return "停止";
+      return t("command.stop");
     case "starting":
     case "stopping":
       return null;
     default:
-      return "启动";
+      return t("command.start");
   }
 }
 
 export function buildCommandItems(options: BuildCommandItemsOptions): CommandPaletteItem[] {
+  const { t } = options;
   const items: CommandPaletteItem[] = [];
 
   for (const nav of options.navigation) {
     items.push({
       id: `nav-${nav.id}`,
-      group: "页面",
-      label: `前往${nav.label}`,
+      group: t("command.group.pages"),
+      label: t("command.goTo", { label: nav.label }),
       keywords: nav.id,
       onSelect: () => options.onNavigate(nav.id),
     });
@@ -57,55 +65,55 @@ export function buildCommandItems(options: BuildCommandItemsOptions): CommandPal
   items.push(
     {
       id: "action-add-server",
-      group: "操作",
-      label: "添加服务器",
-      keywords: "新建 create server profile",
+      group: t("command.group.actions"),
+      label: t("common.addServer"),
+      keywords: `create server profile ${t("command.kw.create")}`,
       disabled: !options.liveMode,
       onSelect: options.onAddServer,
     },
     {
       id: "action-import-toml",
-      group: "操作",
-      label: "导入 frpc.toml",
+      group: t("command.group.actions"),
+      label: t("command.importToml"),
       keywords: "import config toml",
       disabled: !options.liveMode,
       onSelect: options.onImportToml,
     },
     {
       id: "action-import-runtime",
-      group: "操作",
-      label: "导入自定义运行时",
+      group: t("command.group.actions"),
+      label: t("command.importRuntime"),
       keywords: "runtime frpc binary",
       disabled: !options.liveMode,
       onSelect: options.onImportRuntime,
     },
     {
       id: "action-official-runtime",
-      group: "操作",
-      label: "下载官方运行时",
+      group: t("command.group.actions"),
+      label: t("command.downloadOfficial"),
       keywords: "download official release",
       disabled: !options.liveMode,
       onSelect: options.onOfficialReleases,
     },
     {
       id: "action-refresh",
-      group: "操作",
-      label: "刷新工作区",
+      group: t("command.group.actions"),
+      label: t("command.refreshWorkspace"),
       keywords: "reload sync",
       onSelect: options.onRefresh,
     },
     {
       id: "action-start-all",
-      group: "操作",
-      label: "启动全部服务器",
+      group: t("command.group.actions"),
+      label: t("command.startAll"),
       keywords: "start all connect",
       disabled: options.bulkBusy || options.profiles.length === 0,
       onSelect: options.onStartAll,
     },
     {
       id: "action-stop-all",
-      group: "操作",
-      label: "停止全部服务器",
+      group: t("command.group.actions"),
+      label: t("command.stopAll"),
       keywords: "stop all disconnect",
       disabled: options.bulkBusy || options.profiles.length === 0,
       onSelect: options.onStopAll,
@@ -115,18 +123,18 @@ export function buildCommandItems(options: BuildCommandItemsOptions): CommandPal
   for (const profile of options.profiles) {
     items.push({
       id: `profile-open-${profile.id}`,
-      group: "服务器",
+      group: t("command.group.servers"),
       label: profile.name,
       detail: profile.address,
       keywords: `${profile.runtimeVersion} ${profile.state}`,
       onSelect: () => options.onOpenProfile(profile),
     });
 
-    const action = connectionActionLabel(profile.state);
+    const action = connectionActionLabel(t, profile.state);
     if (action) {
       items.push({
         id: `profile-connection-${profile.id}`,
-        group: "服务器",
+        group: t("command.group.servers"),
         label: `${action} ${profile.name}`,
         detail: profile.state,
         keywords: profile.address,
@@ -139,7 +147,7 @@ export function buildCommandItems(options: BuildCommandItemsOptions): CommandPal
   for (const tunnel of options.tunnels) {
     items.push({
       id: `tunnel-${tunnel.id}`,
-      group: "隧道",
+      group: t("command.group.tunnels"),
       label: tunnel.name,
       detail: `${tunnel.profileName} · ${tunnel.type} · ${tunnel.localAddress}`,
       keywords: `${tunnel.profileName} ${tunnel.type}`,

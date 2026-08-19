@@ -7,6 +7,8 @@ pub enum ProxyType {
     Udp,
     Http,
     Https,
+    Stcp,
+    Xtcp,
 }
 
 impl ProxyType {
@@ -16,6 +18,8 @@ impl ProxyType {
             Self::Udp => "udp",
             Self::Http => "http",
             Self::Https => "https",
+            Self::Stcp => "stcp",
+            Self::Xtcp => "xtcp",
         }
     }
 
@@ -25,6 +29,8 @@ impl ProxyType {
             "udp" => Some(Self::Udp),
             "http" => Some(Self::Http),
             "https" => Some(Self::Https),
+            "stcp" => Some(Self::Stcp),
+            "xtcp" => Some(Self::Xtcp),
             _ => None,
         }
     }
@@ -35,6 +41,10 @@ impl ProxyType {
 
     pub fn requires_http_routing(&self) -> bool {
         matches!(self, Self::Http | Self::Https)
+    }
+
+    pub fn requires_secret_key(&self) -> bool {
+        matches!(self, Self::Stcp | Self::Xtcp)
     }
 }
 
@@ -53,6 +63,27 @@ pub struct DomainOptions {
     pub subdomain: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locations: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretProxyOptions {
+    pub secret_key: String,
+    /// `server` exposes a local service; `visitor` binds locally to reach a remote STCP/XTCP.
+    #[serde(default = "default_secret_role")]
+    pub role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
+}
+
+fn default_secret_role() -> String {
+    "server".into()
+}
+
+impl SecretProxyOptions {
+    pub fn is_visitor(&self) -> bool {
+        self.role.eq_ignore_ascii_case("visitor")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +120,12 @@ pub struct CreateProxyRequest {
     pub subdomain: Option<String>,
     #[serde(default)]
     pub locations: Option<Vec<String>>,
+    #[serde(default)]
+    pub secret_key: Option<String>,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub server_name: Option<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
@@ -103,6 +140,9 @@ pub struct UpdateProxyRequest {
     pub custom_domains: Option<Vec<String>>,
     pub subdomain: Option<String>,
     pub locations: Option<Vec<String>>,
+    pub secret_key: Option<String>,
+    pub role: Option<String>,
+    pub server_name: Option<String>,
     pub enabled: Option<bool>,
 }
 

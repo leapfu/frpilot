@@ -1,6 +1,6 @@
 mod notifications;
 
-pub use notifications::notify_connection_change;
+pub use notifications::{notify_connection_change, notify_update_available};
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -8,8 +8,9 @@ use tauri::{
     App, AppHandle, Emitter, Manager,
 };
 
-use crate::commands::AppState;
+use crate::commands::{current_locale, try_lock_db, AppState};
 use crate::domain::connection::ProcessState;
+use crate::i18n::{t, tf};
 use crate::infrastructure::database::profile_repo;
 
 pub fn setup_tray(app: &App) -> tauri::Result<()> {
@@ -149,11 +150,27 @@ pub fn refresh_tray(app: &AppHandle) {
 }
 
 fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let show = MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)?;
-    let start_all = MenuItem::with_id(app, "start_all", "启动全部", true, None::<&str>)?;
-    let stop_all = MenuItem::with_id(app, "stop_all", "停止全部", true, None::<&str>)?;
+    let locale = app
+        .try_state::<AppState>()
+        .map(|state| current_locale(&state))
+        .unwrap_or_default();
+    let show = MenuItem::with_id(app, "show", t(locale, "tray.show"), true, None::<&str>)?;
+    let start_all = MenuItem::with_id(
+        app,
+        "start_all",
+        t(locale, "tray.start_all"),
+        true,
+        None::<&str>,
+    )?;
+    let stop_all = MenuItem::with_id(
+        app,
+        "stop_all",
+        t(locale, "tray.stop_all"),
+        true,
+        None::<&str>,
+    )?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", t(locale, "tray.quit"), true, None::<&str>)?;
 
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
         vec![&show, &start_all, &stop_all];
@@ -190,8 +207,9 @@ fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>
     let Some(state) = app.try_state::<AppState>() else {
         return Ok(Vec::new());
     };
+    let locale = current_locale(&state);
     // Must not wait: connection start holds this mutex and then refreshes the tray.
-    let Some(db) = crate::commands::try_lock_db(&state) else {
+    let Some(db) = try_lock_db(&state) else {
         return Ok(Vec::new());
     };
     let Ok(profiles) = profile_repo::list_active(db.connection()) else {
@@ -214,9 +232,9 @@ fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>
             snapshot.state,
             ProcessState::Running | ProcessState::Starting | ProcessState::Reconnecting
         ) {
-            "停止"
+            t(locale, "tray.stop")
         } else {
-            "启动"
+            t(locale, "tray.start")
         };
         let label = format!("{marker} {} · {action}", profile.name);
         items.push(MenuItem::with_id(
@@ -229,7 +247,7 @@ fn profile_menu_items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<tauri::Wry>
         items.push(MenuItem::with_id(
             app,
             format!("open:{}", profile.id),
-            format!("打开 {}", profile.name),
+            format!("{} {}", t(locale, "tray.open"), profile.name),
             true,
             None::<&str>,
         )?);
@@ -255,9 +273,16 @@ fn tray_tooltip(app: &AppHandle) -> String {
         .iter()
         .filter(|item| matches!(item.state, ProcessState::Failed))
         .count();
+    let locale = current_locale(&state);
+    let running_s = running.to_string();
+    let failed_s = failed.to_string();
     if failed > 0 {
-        format!("Frpilot · {running} 已连接 · {failed} 异常")
+        tf(
+            locale,
+            "tray.tooltip_fail",
+            &[("running", &running_s), ("failed", &failed_s)],
+        )
     } else {
-        format!("Frpilot · {running} 已连接")
+        tf(locale, "tray.tooltip_ok", &[("running", &running_s)])
     }
 }

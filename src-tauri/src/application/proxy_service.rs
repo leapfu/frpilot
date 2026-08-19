@@ -1,7 +1,8 @@
 use uuid::Uuid;
 
 use crate::domain::proxy::{
-    CreateProxyRequest, DomainOptions, PortOptions, ProxyRecord, ProxyType, UpdateProxyRequest,
+    CreateProxyRequest, DomainOptions, PortOptions, ProxyRecord, ProxyType, SecretProxyOptions,
+    UpdateProxyRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::database::{profile_repo, proxy_repo, Database};
@@ -22,13 +23,7 @@ pub fn create_proxy(db: &Database, request: CreateProxyRequest) -> AppResult<Pro
     validate_name(request.name.trim())?;
     validate_local_ip(request.local_ip.trim())?;
     validate_port(request.local_port, "localPort")?;
-    let options = build_options(
-        &request.proxy_type,
-        request.remote_port,
-        request.custom_domains,
-        request.subdomain,
-        request.locations,
-    )?;
+    let options = build_options(&request)?;
 
     if proxy_repo::name_exists(
         db.connection(),
@@ -67,6 +62,7 @@ pub fn update_proxy(
     request: UpdateProxyRequest,
 ) -> AppResult<ProxyRecord> {
     let mut proxy = get_proxy(db, id)?;
+    proxy.options = merge_options(&proxy.proxy_type, proxy.options.clone(), &request)?;
 
     if let Some(name) = request.name {
         let name = name.trim().to_string();
@@ -91,14 +87,6 @@ pub fn update_proxy(
         proxy.enabled = enabled;
     }
 
-    proxy.options = merge_options(
-        &proxy.proxy_type,
-        proxy.options.clone(),
-        request.remote_port,
-        request.custom_domains,
-        request.subdomain,
-        request.locations,
-    )?;
     proxy.updated_at = now_rfc3339();
     proxy_repo::update(db.connection(), &proxy)?;
     Ok(proxy)
@@ -109,25 +97,27 @@ pub fn delete_proxy(db: &Database, id: &str) -> AppResult<()> {
     proxy_repo::soft_delete(db.connection(), id)
 }
 
-fn build_options(
-    proxy_type: &ProxyType,
-    remote_port: Option<u16>,
-    custom_domains: Option<Vec<String>>,
-    subdomain: Option<String>,
-    locations: Option<Vec<String>>,
-) -> AppResult<serde_json::Value> {
-    if proxy_type.requires_remote_port() {
-        let remote_port = remote_port.ok_or_else(|| {
+fn build_options(request: &CreateProxyRequest) -> AppResult<serde_json::Value> {
+    if request.proxy_type.requires_remote_port() {
+        let remote_port = request.remote_port.ok_or_else(|| {
             AppError::Validation("remotePort is required for TCP/UDP proxies".into())
         })?;
         validate_port(remote_port, "remotePort")?;
         return Ok(serde_json::to_value(PortOptions { remote_port })?);
     }
 
+    if request.proxy_type.requires_secret_key() {
+        return Ok(serde_json::to_value(normalize_secret_options(
+            request.secret_key.clone(),
+            request.role.clone(),
+            request.server_name.clone(),
+        )?)?);
+    }
+
     let options = DomainOptions {
-        custom_domains: normalize_domain_list(custom_domains.unwrap_or_default()),
-        subdomain: normalize_optional_text(subdomain),
-        locations: normalize_optional_list(locations),
+        custom_domains: normalize_domain_list(request.custom_domains.clone().unwrap_or_default()),
+        subdomain: normalize_optional_text(request.subdomain.clone()),
+        locations: normalize_optional_list(request.locations.clone()),
     };
     ensure_http_routing(&options)?;
     Ok(serde_json::to_value(options)?)
@@ -136,17 +126,34 @@ fn build_options(
 fn merge_options(
     proxy_type: &ProxyType,
     current: serde_json::Value,
-    remote_port: Option<u16>,
-    custom_domains: Option<Vec<String>>,
-    subdomain: Option<String>,
-    locations: Option<Vec<String>>,
+    request: &UpdateProxyRequest,
 ) -> AppResult<serde_json::Value> {
     if proxy_type.requires_remote_port() {
         let mut options: PortOptions = serde_json::from_value(current)?;
-        if let Some(remote_port) = remote_port {
+        if let Some(remote_port) = request.remote_port {
             validate_port(remote_port, "remotePort")?;
             options.remote_port = remote_port;
         }
+        return Ok(serde_json::to_value(options)?);
+    }
+
+    if proxy_type.requires_secret_key() {
+        let mut options: SecretProxyOptions =
+            serde_json::from_value(current).unwrap_or(SecretProxyOptions {
+                secret_key: String::new(),
+                role: "server".into(),
+                server_name: None,
+            });
+        if let Some(secret_key) = &request.secret_key {
+            options.secret_key = secret_key.trim().to_string();
+        }
+        if let Some(role) = &request.role {
+            options.role = normalize_secret_role(role)?;
+        }
+        if let Some(server_name) = &request.server_name {
+            options.server_name = normalize_optional_text(Some(server_name.clone()));
+        }
+        ensure_secret_options(&options)?;
         return Ok(serde_json::to_value(options)?);
     }
 
@@ -155,17 +162,65 @@ fn merge_options(
         subdomain: None,
         locations: None,
     });
-    if let Some(custom_domains) = custom_domains {
-        options.custom_domains = normalize_domain_list(custom_domains);
+    if let Some(custom_domains) = &request.custom_domains {
+        options.custom_domains = normalize_domain_list(custom_domains.clone());
     }
-    if let Some(subdomain) = subdomain {
-        options.subdomain = normalize_optional_text(Some(subdomain));
+    if let Some(subdomain) = &request.subdomain {
+        options.subdomain = normalize_optional_text(Some(subdomain.clone()));
     }
-    if let Some(locations) = locations {
-        options.locations = normalize_optional_list(Some(locations));
+    if let Some(locations) = &request.locations {
+        options.locations = normalize_optional_list(Some(locations.clone()));
     }
     ensure_http_routing(&options)?;
     Ok(serde_json::to_value(options)?)
+}
+
+fn normalize_secret_options(
+    secret_key: Option<String>,
+    role: Option<String>,
+    server_name: Option<String>,
+) -> AppResult<SecretProxyOptions> {
+    let secret_key = secret_key
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Validation("secretKey is required for STCP/XTCP".into()))?;
+    let options = SecretProxyOptions {
+        secret_key,
+        role: normalize_secret_role(role.as_deref().unwrap_or("server"))?,
+        server_name: normalize_optional_text(server_name),
+    };
+    ensure_secret_options(&options)?;
+    Ok(options)
+}
+
+fn normalize_secret_role(role: &str) -> AppResult<String> {
+    match role.trim().to_ascii_lowercase().as_str() {
+        "server" | "" => Ok("server".into()),
+        "visitor" => Ok("visitor".into()),
+        other => Err(AppError::Validation(format!(
+            "role must be server or visitor, got '{other}'"
+        ))),
+    }
+}
+
+fn ensure_secret_options(options: &SecretProxyOptions) -> AppResult<()> {
+    if options.secret_key.trim().is_empty() {
+        return Err(AppError::Validation(
+            "secretKey is required for STCP/XTCP".into(),
+        ));
+    }
+    if options.is_visitor()
+        && options
+            .server_name
+            .as_ref()
+            .map(|value| value.trim().is_empty())
+            .unwrap_or(true)
+    {
+        return Err(AppError::Validation(
+            "serverName is required for STCP/XTCP visitor role".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn ensure_http_routing(options: &DomainOptions) -> AppResult<()> {
@@ -282,6 +337,9 @@ mod tests {
                 custom_domains: None,
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: true,
             },
         )
@@ -304,6 +362,9 @@ mod tests {
                 custom_domains: None,
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: Some(false),
             },
         )
@@ -331,6 +392,9 @@ mod tests {
                 custom_domains: Some(vec!["app.example.com".into()]),
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: true,
             },
         )
@@ -363,6 +427,9 @@ mod tests {
                 custom_domains: None,
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: true,
             },
         )
@@ -380,11 +447,51 @@ mod tests {
                 custom_domains: None,
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: true,
             },
         )
         .unwrap_err();
 
         assert!(matches!(error, AppError::Conflict(_)));
+    }
+
+    #[test]
+    fn creates_stcp_visitor_proxy() {
+        let db = Database::open_in_memory().unwrap();
+        let profile_id = seed_profile(&db);
+        let created = create_proxy(
+            &db,
+            CreateProxyRequest {
+                profile_id,
+                name: "ssh-visitor".into(),
+                proxy_type: ProxyType::Stcp,
+                local_ip: "127.0.0.1".into(),
+                local_port: 9001,
+                remote_port: None,
+                custom_domains: None,
+                subdomain: None,
+                locations: None,
+                secret_key: Some("shared-key".into()),
+                role: Some("visitor".into()),
+                server_name: Some("secret_ssh".into()),
+                enabled: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(created.proxy_type, ProxyType::Stcp);
+        assert_eq!(
+            created.options.get("role").and_then(|value| value.as_str()),
+            Some("visitor")
+        );
+        assert_eq!(
+            created
+                .options
+                .get("serverName")
+                .and_then(|value| value.as_str()),
+            Some("secret_ssh")
+        );
     }
 }

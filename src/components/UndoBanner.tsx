@@ -1,3 +1,5 @@
+import { useT } from "../i18n";
+
 interface UndoBannerProps {
   name: string;
   busy?: boolean;
@@ -5,16 +7,17 @@ interface UndoBannerProps {
 }
 
 export function UndoBanner({ name, busy = false, onUndo }: UndoBannerProps) {
+  const t = useT();
   return (
     <div className="undo-banner" role="status">
-      <span>已删除服务器「{name}」</span>
+      <span>{t("undo.deletedServer", { name })}</span>
       <button
         className="filter-button compact"
         type="button"
         disabled={busy}
         onClick={onUndo}
       >
-        撤销
+        {t("undo.action")}
       </button>
     </div>
   );

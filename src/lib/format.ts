@@ -1,3 +1,5 @@
+import { translate, type MessageKey } from "../i18n";
+
 export function formatUptime(
   startedAt?: string | null,
   now = Date.now(),
@@ -33,11 +35,12 @@ export function matchesSearch(
   return parts.some((part) => (part ?? "").toLowerCase().includes(normalized));
 }
 
-export const runtimeSourceLabels: Record<
-  "bundled" | "official" | "custom",
-  string
-> = {
-  bundled: "内置",
-  official: "官方",
-  custom: "自定义",
-};
+export function runtimeSourceLabel(
+  source: "bundled" | "official" | "custom" | string,
+  locale?: string,
+): string {
+  if (source === "bundled" || source === "official" || source === "custom") {
+    return translate(locale, `runtimes.source.${source}` as MessageKey);
+  }
+  return source;
+}

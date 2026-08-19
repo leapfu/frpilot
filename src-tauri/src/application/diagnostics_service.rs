@@ -10,6 +10,7 @@ use crate::domain::connection::ProcessState;
 use crate::domain::proxy::ProxyType;
 use crate::error::AppResult;
 use crate::frpc::process_manager::ProcessRegistry;
+use crate::i18n::{t, tf, Locale};
 use crate::infrastructure::credentials::CredentialStore;
 use crate::infrastructure::database::{proxy_repo, Database};
 use crate::infrastructure::time::now_rfc3339;
@@ -53,7 +54,7 @@ pub struct PortCheckResult {
     pub detail: String,
 }
 
-pub fn check_local_port(host: &str, port: u16) -> AppResult<PortCheckResult> {
+pub fn check_local_port(host: &str, port: u16, locale: Locale) -> AppResult<PortCheckResult> {
     let host = host.trim();
     if host.is_empty() {
         return Ok(PortCheckResult {
@@ -81,7 +82,7 @@ pub fn check_local_port(host: &str, port: u16) -> AppResult<PortCheckResult> {
             port,
             status: CheckStatus::Pass,
             listening: true,
-            detail: format!("{target} 可连接"),
+            detail: tf(locale, "diag.port_ok", &[("target", &target)]),
         }),
         Err(error) => {
             let bind_free = can_bind_locally(host, port);
@@ -90,13 +91,14 @@ pub fn check_local_port(host: &str, port: u16) -> AppResult<PortCheckResult> {
                 port,
                 status: CheckStatus::Warn,
                 listening: false,
-                detail: format!(
-                    "{target} 无法连接（{error}）{}",
+                detail: tf(
+                    locale,
                     if bind_free {
-                        "；本机该端口当前空闲"
+                        "diag.port_fail_free"
                     } else {
-                        "；本机该端口可能被占用"
-                    }
+                        "diag.port_fail_busy"
+                    },
+                    &[("target", &target), ("error", &error.to_string())],
                 ),
             })
         }
@@ -109,6 +111,7 @@ pub fn run_diagnostics(
     app_data_dir: &Path,
     processes: &Arc<ProcessRegistry>,
     profile_id: &str,
+    locale: Locale,
 ) -> AppResult<DiagnosticsReport> {
     let profile = profile_service::get_profile(db, profile_id)?;
     let proxies = proxy_repo::list_by_profile(db.connection(), profile_id)?;
@@ -119,43 +122,49 @@ pub fn run_diagnostics(
         ProcessState::Running => DiagnosticsCheck {
             id: "process".into(),
             status: CheckStatus::Pass,
-            title: "进程状态".into(),
-            detail: format!(
-                "运行中{}",
-                connection
-                    .pid
-                    .map(|pid| format!(" (pid {pid})"))
-                    .unwrap_or_default()
+            title: t(locale, "diag.process").into(),
+            detail: tf(
+                locale,
+                "diag.process_running",
+                &[(
+                    "pid",
+                    &connection
+                        .pid
+                        .map(|pid| format!(" (pid {pid})"))
+                        .unwrap_or_default(),
+                )],
             ),
             fix_hint: None,
         },
         ProcessState::Reconnecting => DiagnosticsCheck {
             id: "process".into(),
             status: CheckStatus::Warn,
-            title: "进程状态".into(),
-            detail: "正在重连".into(),
-            fix_hint: Some("等待连接稳定，或查看实时日志".into()),
+            title: t(locale, "diag.process").into(),
+            detail: t(locale, "diag.process_reconnecting").into(),
+            fix_hint: Some(t(locale, "diag.fix_wait_logs").into()),
         },
         ProcessState::Starting => DiagnosticsCheck {
             id: "process".into(),
             status: CheckStatus::Warn,
-            title: "进程状态".into(),
-            detail: "正在启动".into(),
-            fix_hint: Some("等待连接稳定，或查看实时日志".into()),
+            title: t(locale, "diag.process").into(),
+            detail: t(locale, "diag.process_starting").into(),
+            fix_hint: Some(t(locale, "diag.fix_wait_logs").into()),
         },
         ProcessState::Failed => DiagnosticsCheck {
             id: "process".into(),
             status: CheckStatus::Fail,
-            title: "进程状态".into(),
-            detail: connection.last_error.unwrap_or_else(|| "连接失败".into()),
-            fix_hint: Some("检查 Token、运行时和 frps 连通性后重试".into()),
+            title: t(locale, "diag.process").into(),
+            detail: connection
+                .last_error
+                .unwrap_or_else(|| t(locale, "diag.process_failed").into()),
+            fix_hint: Some(t(locale, "diag.fix_retry_conn").into()),
         },
         ProcessState::Stopping | ProcessState::Stopped => DiagnosticsCheck {
             id: "process".into(),
             status: CheckStatus::Warn,
-            title: "进程状态".into(),
-            detail: "当前未连接".into(),
-            fix_hint: Some("可在概览或服务器页启动连接".into()),
+            title: t(locale, "diag.process").into(),
+            detail: t(locale, "diag.process_stopped").into(),
+            fix_hint: Some(t(locale, "diag.fix_start_conn").into()),
         },
     });
 
@@ -174,7 +183,7 @@ pub fn run_diagnostics(
                 } else {
                     CheckStatus::Warn
                 },
-                title: "运行时".into(),
+                title: t(locale, "diag.runtime").into(),
                 detail: format!(
                     "frpc {} ({}/{}) · {}",
                     runtime.version,
@@ -185,16 +194,16 @@ pub fn run_diagnostics(
                 fix_hint: if arch_ok {
                     None
                 } else {
-                    Some("当前运行时平台/架构与本机不一致，建议重新下载或导入".into())
+                    Some(t(locale, "diag.fix_runtime_arch").into())
                 },
             });
         }
         Err(error) => checks.push(DiagnosticsCheck {
             id: "runtime".into(),
             status: CheckStatus::Fail,
-            title: "运行时".into(),
+            title: t(locale, "diag.runtime").into(),
             detail: error.to_string(),
-            fix_hint: Some("在运行时页导入或下载可用的 frpc".into()),
+            fix_hint: Some(t(locale, "diag.fix_import_runtime").into()),
         }),
     }
 
@@ -204,42 +213,42 @@ pub fn run_diagnostics(
                 checks.push(DiagnosticsCheck {
                     id: "credential".into(),
                     status: CheckStatus::Pass,
-                    title: "认证令牌".into(),
-                    detail: "系统凭据库中已保存 Token".into(),
+                    title: t(locale, "diag.credential").into(),
+                    detail: t(locale, "diag.cred_ok").into(),
                     fix_hint: None,
                 });
             }
             Ok(_) => checks.push(DiagnosticsCheck {
                 id: "credential".into(),
                 status: CheckStatus::Fail,
-                title: "认证令牌".into(),
-                detail: "Token 为空".into(),
-                fix_hint: Some("编辑服务器并重新填写 Token".into()),
+                title: t(locale, "diag.credential").into(),
+                detail: t(locale, "diag.cred_empty").into(),
+                fix_hint: Some(t(locale, "diag.fix_edit_token").into()),
             }),
             Err(error) => checks.push(DiagnosticsCheck {
                 id: "credential".into(),
                 status: CheckStatus::Fail,
-                title: "认证令牌".into(),
+                title: t(locale, "diag.credential").into(),
                 detail: error.to_string(),
-                fix_hint: Some("编辑服务器并重新填写 Token".into()),
+                fix_hint: Some(t(locale, "diag.fix_edit_token").into()),
             }),
         },
         None => checks.push(DiagnosticsCheck {
             id: "credential".into(),
             status: CheckStatus::Fail,
-            title: "认证令牌".into(),
-            detail: "未配置 Token".into(),
-            fix_hint: Some("编辑服务器并填写 Token".into()),
+            title: t(locale, "diag.credential").into(),
+            detail: t(locale, "diag.cred_missing").into(),
+            fix_hint: Some(t(locale, "diag.fix_add_token").into()),
         }),
     }
 
     let endpoint = format!("{}:{}", profile.server_addr, profile.server_port);
-    match resolve_addrs(&endpoint) {
+    match resolve_addrs(&endpoint, locale) {
         Ok(addrs) if !addrs.is_empty() => {
             checks.push(DiagnosticsCheck {
                 id: "dns".into(),
                 status: CheckStatus::Pass,
-                title: "DNS 解析".into(),
+                title: t(locale, "diag.dns").into(),
                 detail: format!(
                     "{} → {}",
                     endpoint,
@@ -268,33 +277,37 @@ pub fn run_diagnostics(
                 checks.push(DiagnosticsCheck {
                     id: "frpsPort".into(),
                     status: CheckStatus::Pass,
-                    title: "frps 端口".into(),
-                    detail: format!("{endpoint} 可连接"),
+                    title: t(locale, "diag.frps_port").into(),
+                    detail: tf(locale, "diag.reachable", &[("target", &endpoint)]),
                     fix_hint: None,
                 });
             } else {
                 checks.push(DiagnosticsCheck {
                     id: "frpsPort".into(),
                     status: CheckStatus::Fail,
-                    title: "frps 端口".into(),
-                    detail: format!("{endpoint} 无法连接：{last_error}"),
-                    fix_hint: Some("检查服务器地址、端口和网络连通性".into()),
+                    title: t(locale, "diag.frps_port").into(),
+                    detail: tf(
+                        locale,
+                        "diag.unreachable",
+                        &[("target", &endpoint), ("error", &last_error)],
+                    ),
+                    fix_hint: Some(t(locale, "diag.fix_network").into()),
                 });
             }
         }
         Ok(_) => checks.push(DiagnosticsCheck {
             id: "dns".into(),
             status: CheckStatus::Fail,
-            title: "DNS 解析".into(),
-            detail: format!("未解析到地址：{endpoint}"),
-            fix_hint: Some("检查 serverAddr 是否正确".into()),
+            title: t(locale, "diag.dns").into(),
+            detail: tf(locale, "diag.dns_empty", &[("endpoint", &endpoint)]),
+            fix_hint: Some(t(locale, "diag.fix_server_addr").into()),
         }),
         Err(error) => checks.push(DiagnosticsCheck {
             id: "dns".into(),
             status: CheckStatus::Fail,
-            title: "DNS 解析".into(),
+            title: t(locale, "diag.dns").into(),
             detail: error,
-            fix_hint: Some("检查 serverAddr 是否正确".into()),
+            fix_hint: Some(t(locale, "diag.fix_server_addr").into()),
         }),
     }
 
@@ -306,32 +319,42 @@ pub fn run_diagnostics(
         checks.push(DiagnosticsCheck {
             id: "localPorts".into(),
             status: CheckStatus::Warn,
-            title: "本地端口".into(),
-            detail: "没有启用的隧道".into(),
-            fix_hint: Some("添加并启用至少一条隧道".into()),
+            title: t(locale, "diag.local_port").into(),
+            detail: t(locale, "diag.no_tunnels").into(),
+            fix_hint: Some(t(locale, "diag.fix_add_tunnel").into()),
         });
     } else {
         for proxy in enabled {
-            if matches!(proxy.proxy_type, ProxyType::Udp) {
+            let is_visitor = proxy
+                .options
+                .get("role")
+                .and_then(|value| value.as_str())
+                .is_some_and(|role| role.eq_ignore_ascii_case("visitor"));
+            let named_title = tf(locale, "diag.local_port_named", &[("name", &proxy.name)]);
+            if matches!(proxy.proxy_type, ProxyType::Udp) || is_visitor {
                 checks.push(DiagnosticsCheck {
                     id: format!("localPort:{}", proxy.name),
                     status: CheckStatus::Skip,
-                    title: format!("本地端口 · {}", proxy.name),
-                    detail: "UDP 隧道跳过 TCP 连通性检查".into(),
+                    title: named_title,
+                    detail: if is_visitor {
+                        t(locale, "diag.skip_visitor").into()
+                    } else {
+                        t(locale, "diag.skip_udp").into()
+                    },
                     fix_hint: None,
                 });
                 continue;
             }
-            let result = check_local_port(&proxy.local_ip, proxy.local_port)?;
+            let result = check_local_port(&proxy.local_ip, proxy.local_port, locale)?;
             checks.push(DiagnosticsCheck {
                 id: format!("localPort:{}", proxy.name),
                 status: result.status,
-                title: format!("本地端口 · {}", proxy.name),
+                title: named_title,
                 detail: result.detail,
                 fix_hint: if result.listening {
                     None
                 } else {
-                    Some("确认本地服务已启动，或检查 IP/端口配置".into())
+                    Some(t(locale, "diag.fix_local_service").into())
                 },
             });
         }
@@ -349,20 +372,20 @@ pub fn run_diagnostics(
                     } else {
                         CheckStatus::Fail
                     },
-                    title: "配置验证".into(),
+                    title: t(locale, "diag.config_verify").into(),
                     detail: verify.message,
                     fix_hint: if verify.valid {
                         None
                     } else {
-                        Some("根据 frpc verify 输出修正隧道或服务器配置".into())
+                        Some(t(locale, "diag.fix_verify_output").into())
                     },
                 }),
                 Err(error) => checks.push(DiagnosticsCheck {
                     id: "configVerify".into(),
                     status: CheckStatus::Fail,
-                    title: "配置验证".into(),
+                    title: t(locale, "diag.config_verify").into(),
                     detail: error.to_string(),
-                    fix_hint: Some("确认运行时可执行，并检查配置文件权限".into()),
+                    fix_hint: Some(t(locale, "diag.fix_runtime_exec").into()),
                 }),
             }
             drop(draft);
@@ -370,9 +393,9 @@ pub fn run_diagnostics(
         Err(error) => checks.push(DiagnosticsCheck {
             id: "configVerify".into(),
             status: CheckStatus::Fail,
-            title: "配置验证".into(),
+            title: t(locale, "diag.config_verify").into(),
             detail: error.to_string(),
-            fix_hint: Some("补全 Token 与隧道后重试验证".into()),
+            fix_hint: Some(t(locale, "diag.fix_prepare_verify").into()),
         }),
     }
 
@@ -393,25 +416,25 @@ pub fn run_diagnostics(
         DiagnosticsCheck {
             id: "authHint".into(),
             status: CheckStatus::Fail,
-            title: "鉴权结果".into(),
-            detail: "最近日志显示登录/鉴权失败".into(),
-            fix_hint: Some("检查 Token 是否与 frps 一致".into()),
+            title: t(locale, "diag.auth_hint").into(),
+            detail: t(locale, "diag.auth_fail").into(),
+            fix_hint: Some(t(locale, "diag.fix_auth_token").into()),
         }
     } else if auth_ok {
         DiagnosticsCheck {
             id: "authHint".into(),
             status: CheckStatus::Pass,
-            title: "鉴权结果".into(),
-            detail: "最近日志显示已成功登录 frps".into(),
+            title: t(locale, "diag.auth_hint").into(),
+            detail: t(locale, "diag.auth_ok").into(),
             fix_hint: None,
         }
     } else {
         DiagnosticsCheck {
             id: "authHint".into(),
             status: CheckStatus::Skip,
-            title: "鉴权结果".into(),
-            detail: "尚无足够日志判断 Token 是否被接受".into(),
-            fix_hint: Some("启动连接后查看实时日志中的 login 结果".into()),
+            title: t(locale, "diag.auth_hint").into(),
+            detail: t(locale, "diag.auth_unknown").into(),
+            fix_hint: Some(t(locale, "diag.fix_auth_logs").into()),
         }
     });
 
@@ -422,11 +445,11 @@ pub fn run_diagnostics(
     })
 }
 
-fn resolve_addrs(endpoint: &str) -> Result<Vec<SocketAddr>, String> {
+fn resolve_addrs(endpoint: &str, locale: Locale) -> Result<Vec<SocketAddr>, String> {
     endpoint
         .to_socket_addrs()
         .map(|iter| iter.collect())
-        .map_err(|error| format!("DNS 解析失败：{error}"))
+        .map_err(|error| tf(locale, "diag.dns_failed", &[("error", &error.to_string())]))
 }
 
 fn can_bind_locally(host: &str, port: u16) -> bool {
@@ -483,7 +506,7 @@ mod tests {
         let _keep = thread::spawn(move || {
             let _ = listener.accept();
         });
-        let result = check_local_port("127.0.0.1", port).unwrap();
+        let result = check_local_port("127.0.0.1", port, Locale::ZhCn).unwrap();
         assert_eq!(result.status, CheckStatus::Pass);
         assert!(result.listening);
     }
@@ -499,7 +522,7 @@ mod tests {
         };
         let port = listener.local_addr().unwrap().port();
         drop(listener);
-        let result = check_local_port("127.0.0.1", port).unwrap();
+        let result = check_local_port("127.0.0.1", port, Locale::ZhCn).unwrap();
         assert_eq!(result.status, CheckStatus::Warn);
         assert!(!result.listening);
     }

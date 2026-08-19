@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Boxes,
@@ -63,9 +63,11 @@ import { buildCommandItems } from "./lib/commandItems";
 import { mergeDiscoveredRuntimes } from "./lib/runtimeDiscovery";
 import { matchesSearch } from "./lib/format";
 import { applyResolvedTheme, normalizeTheme } from "./lib/theme";
+import { LocaleProvider, navMessageKeys, translate, type MessageKey } from "./i18n";
 import {
   createProfile,
   createProxy,
+  checkForAppUpdate,
   cleanupUnusedRuntimes,
   deleteProfile,
   deleteProxy,
@@ -111,16 +113,15 @@ import type {
 
 const navigationBase: Array<{
   id: NavigationId;
-  label: string;
   icon: typeof LayoutDashboard;
 }> = [
-  { id: "overview", label: "概览", icon: LayoutDashboard },
-  { id: "servers", label: "服务器", icon: ServerCog },
-  { id: "tunnels", label: "隧道", icon: Network },
-  { id: "logs", label: "日志", icon: TerminalSquare },
-  { id: "diagnostics", label: "诊断", icon: Stethoscope },
-  { id: "runtimes", label: "运行时", icon: Boxes },
-  { id: "settings", label: "设置", icon: Settings },
+  { id: "overview", icon: LayoutDashboard },
+  { id: "servers", icon: ServerCog },
+  { id: "tunnels", icon: Network },
+  { id: "logs", icon: TerminalSquare },
+  { id: "diagnostics", icon: Stethoscope },
+  { id: "runtimes", icon: Boxes },
+  { id: "settings", icon: Settings },
 ];
 
 type TunnelRow = TunnelSummary & {
@@ -182,6 +183,8 @@ function App() {
     kind: "ok" | "err";
     message: string;
   } | null>(null);
+  const [updateHint, setUpdateHint] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [appSettings, setAppSettings] = useState<AppSettings>({
     schemaVersion: 1,
     locale: "zh-CN",
@@ -203,10 +206,17 @@ function App() {
       maxFilesPerProfile: 5,
     },
   });
+  const localeRef = useRef(appSettings.locale);
+  localeRef.current = appSettings.locale;
+  const t = useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) =>
+      translate(localeRef.current, key, params),
+    [],
+  );
   const [appInfo, setAppInfo] = useState<AppInfo>({
     appName: "Frpilot",
     appVersion: "0.1.0",
-    platform: "正在检测",
+    platform: t("common.detecting"),
     architecture: "—",
     tauriAvailable: false,
   });
@@ -253,7 +263,7 @@ function App() {
     }
     setDiscoveringRuntimes(true);
     setScanMessage(
-      deep ? "正在深度扫描（常见目录 + 用户主目录）…" : "正在快速扫描常见目录…",
+      deep ? t("runtimes.scanDeep") : t("runtimes.scanQuick"),
     );
     setFormError(null);
     await new Promise<void>((resolve) => {
@@ -273,7 +283,7 @@ function App() {
 
   const scanFolderForRuntimes = useCallback(async () => {
     if (!isTauri()) {
-      setFormError("请在桌面应用中选择文件夹扫描");
+      setFormError(t("common.desktopOnly.scanFolder"));
       return;
     }
     setFormError(null);
@@ -282,20 +292,20 @@ function App() {
       const selected = await open({
         directory: true,
         multiple: false,
-        title: "选择可能包含 frpc 的文件夹",
+        title: t("runtimes.pickFolderTitle"),
       });
       if (!selected || Array.isArray(selected)) {
         return;
       }
       setDiscoveringRuntimes(true);
-      setScanMessage("正在扫描所选文件夹…");
+      setScanMessage(t("runtimes.scanFolder"));
       await new Promise<void>((resolve) => {
         window.requestAnimationFrame(() => resolve());
       });
       const found = await discoverRuntimesInFolder(selected);
       setDiscoveredRuntimes((current) => mergeDiscoveredRuntimes(current, found));
       if (found.length === 0) {
-        setFormError("所选文件夹内未发现可用的 frpc 可执行文件");
+        setFormError(t("runtimes.folderEmpty"));
       }
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
@@ -320,7 +330,7 @@ function App() {
       }
       setRefreshNotice({
         kind: "ok",
-        message: isTauri() ? "工作区已刷新" : "浏览器预览 · 已重置样例数据",
+        message: isTauri() ? t("common.workspaceRefreshed") : t("common.previewReset"),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -353,7 +363,7 @@ function App() {
     retryConnection,
     startAll,
     stopAll,
-  } = useConnectionControls(setProfiles, refreshWorkspace);
+  } = useConnectionControls(setProfiles, refreshWorkspace, appSettings.locale);
 
   useEffect(() => {
     if (!isTauri()) {
@@ -492,7 +502,7 @@ function App() {
     if (enabling) {
       const granted = await ensureNotificationPermission();
       if (!granted) {
-        setActionError("系统通知权限未授予，请在系统设置中允许后重试");
+        setActionError(t("settings.notifyPermissionDenied"));
         return;
       }
     }
@@ -520,6 +530,7 @@ function App() {
         | "closeBehavior"
         | "theme"
         | "logs"
+        | "locale"
       >
     >,
   ) {
@@ -536,9 +547,29 @@ function App() {
         ...next,
         theme: normalizeTheme(next.theme),
       });
+      if (patch.locale) {
+        await refreshWorkspace().catch(() => undefined);
+      }
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
       await refreshWorkspace().catch(() => undefined);
+    }
+  }
+
+  async function handleCheckUpdate() {
+    setUpdateBusy(true);
+    setUpdateHint(null);
+    try {
+      if (!isTauri()) {
+        setUpdateHint(t("common.desktopOnly.checkUpdate"));
+        return;
+      }
+      const result = await checkForAppUpdate();
+      setUpdateHint(result.message);
+    } catch (error) {
+      setUpdateHint(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUpdateBusy(false);
     }
   }
 
@@ -607,19 +638,25 @@ function App() {
   }, [listQuery, profiles]);
 
   const navigation = navigationBase.map((item) => {
+    const labeled = {
+      ...item,
+      label: translate(appSettings.locale, navMessageKeys[item.id]),
+    };
     if (item.id === "servers") {
-      return { ...item, badge: metrics.profileCount };
+      return { ...labeled, badge: metrics.profileCount };
     }
     if (item.id === "tunnels") {
-      return { ...item, badge: metrics.tunnelCount };
+      return { ...labeled, badge: metrics.tunnelCount };
     }
     if (item.id === "runtimes") {
-      return { ...item, badge: metrics.runtimeCount };
+      return { ...labeled, badge: metrics.runtimeCount };
     }
-    return item;
+    return labeled;
   });
 
-  const pageTitle = navigation.find((item) => item.id === activeNavigation)?.label ?? "概览";
+  const pageTitle =
+    navigation.find((item) => item.id === activeNavigation)?.label ??
+    translate(appSettings.locale, "nav.overview");
 
   async function handleCreateServer(input: {
     name: string;
@@ -633,7 +670,7 @@ function App() {
     setFormError(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中添加服务器（浏览器预览仅展示样例数据）");
+        throw new Error(t("common.desktopOnly.addServer"));
       }
       const profile = await createProfile({
         name: input.name,
@@ -673,7 +710,7 @@ function App() {
     setFormError(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中导入配置");
+        throw new Error(t("common.desktopOnly.importToml"));
       }
       await importProfileToml({
         content: input.content,
@@ -696,7 +733,7 @@ function App() {
     setFormError(null);
     setSelectedProfile(null);
     if (!isTauri()) {
-      setActionError("请在桌面应用中编辑服务器");
+      setActionError(t("common.desktopOnly.editServer"));
       return;
     }
     try {
@@ -786,7 +823,7 @@ function App() {
     setFormBusy(true);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中撤销删除");
+        throw new Error(t("common.desktopOnly.undoDelete"));
       }
       await restoreProfile(id);
       setDeleteUndo(null);
@@ -803,7 +840,7 @@ function App() {
     setActionError(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中恢复服务器");
+        throw new Error(t("common.desktopOnly.restoreServer"));
       }
       await restoreProfile(id);
       if (deleteUndo?.id === id) {
@@ -854,7 +891,7 @@ function App() {
     setFormError(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中管理隧道");
+        throw new Error(t("common.desktopOnly.manageTunnels"));
       }
       if (tunnelEditor.mode === "create") {
         await createProxy({
@@ -867,6 +904,9 @@ function App() {
           customDomains: input.customDomains,
           subdomain: input.subdomain,
           locations: input.locations,
+          secretKey: input.secretKey,
+          role: input.role,
+          serverName: input.serverName,
           enabled: input.enabled,
         });
       } else if (tunnelEditor.proxy) {
@@ -878,6 +918,9 @@ function App() {
           customDomains: input.customDomains,
           subdomain: input.subdomain,
           locations: input.locations,
+          secretKey: input.secretKey,
+          role: input.role,
+          serverName: input.serverName,
           enabled: input.enabled,
         });
       }
@@ -913,7 +956,7 @@ function App() {
     setImportingRuntimePath(path);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中导入运行时");
+        throw new Error(t("common.desktopOnly.importRuntime"));
       }
       await importCustomRuntime(path);
       await refreshWorkspace();
@@ -936,7 +979,7 @@ function App() {
     setFormError(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中删除运行时");
+        throw new Error(t("common.desktopOnly.deleteRuntime"));
       }
       await deleteRuntime(runtime.id);
       await refreshWorkspace();
@@ -954,7 +997,7 @@ function App() {
     setActionSuccess(null);
     try {
       if (!isTauri()) {
-        throw new Error("请在桌面应用中清理运行时");
+        throw new Error(t("common.desktopOnly.cleanupRuntime"));
       }
       const result = await cleanupUnusedRuntimes();
       await refreshWorkspace();
@@ -966,7 +1009,7 @@ function App() {
           result.freedBytes >= 1024 * 1024
             ? `${(result.freedBytes / (1024 * 1024)).toFixed(1)} MB`
             : `${Math.max(1, Math.round(result.freedBytes / 1024))} KB`;
-        setActionSuccess(`${result.message}，释放约 ${freed}`);
+        setActionSuccess(t("runtimes.freedAbout", { message: result.message, size: freed }));
       }
     } catch (error) {
       setFormError(error instanceof Error ? error.message : String(error));
@@ -1003,7 +1046,8 @@ function App() {
   const commandItems = useMemo(
     () =>
       buildCommandItems({
-        navigation: navigationBase,
+        t,
+        navigation,
         profiles,
         tunnels,
         bulkBusy,
@@ -1042,6 +1086,7 @@ function App() {
         },
       }),
     [
+      navigation,
       profiles,
       tunnels,
       bulkBusy,
@@ -1051,6 +1096,7 @@ function App() {
       startAll,
       stopAll,
       handleRefreshWorkspace,
+      t,
     ],
   );
 
@@ -1079,6 +1125,7 @@ function App() {
   }
 
   return (
+    <LocaleProvider locale={appSettings.locale}>
     <div className="app-shell">
       <aside className={`sidebar ${isSidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand-lockup">
@@ -1092,12 +1139,12 @@ function App() {
           />
           <div>
             <strong>Frpilot</strong>
-            <span>控制中心</span>
+            <span>{t("common.controlCenter")}</span>
           </div>
         </div>
 
-        <nav className="main-nav" aria-label="主导航">
-          <span className="nav-section-label">工作区</span>
+        <nav className="main-nav" aria-label={t("nav.aria")}>
+          <span className="nav-section-label">{t("nav.workspace")}</span>
           {navigation.map((item) => {
             const Icon = item.icon;
             const active = item.id === activeNavigation;
@@ -1126,11 +1173,11 @@ function App() {
             <Activity size={16} />
           </span>
           <div>
-            <strong>{liveMode ? "已连接本地数据" : "浏览器预览"}</strong>
+            <strong>{liveMode ? t("nav.liveData") : t("nav.browserPreview")}</strong>
             <span>
               {liveMode
-                ? `${metrics.runtimeCount} 个运行时 · ${metrics.profileCount} 台服务器`
-                : "样例数据"}
+                ? t("nav.runtimeServerCount", { runtimeCount: metrics.runtimeCount, profileCount: metrics.profileCount })
+                : t("nav.sampleData")}
             </span>
           </div>
           <span className="healthy-dot" />
@@ -1145,7 +1192,7 @@ function App() {
       {isSidebarOpen && (
         <button
           className="sidebar-backdrop"
-          aria-label="关闭导航"
+          aria-label={t("nav.close")}
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -1157,29 +1204,29 @@ function App() {
               type="button"
               className="mobile-menu-button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="打开导航"
+              aria-label={t("nav.open")}
             >
               <Menu size={19} />
             </button>
             <div>
-              <span className="topbar-path">工作区 / {pageTitle}</span>
+              <span className="topbar-path">{t("nav.workspacePath", { pageTitle })}</span>
               <h1>{pageTitle}</h1>
             </div>
           </div>
 
           <div className="topbar-actions">
-            <label className="search-box" aria-label="搜索服务器或隧道">
+            <label className="search-box" aria-label={t("common.searchServersTunnels")}>
               <Search size={16} aria-hidden="true" />
               <input
                 className="search-box-placeholder"
                 value={listQuery}
                 onChange={(event) => setListQuery(event.target.value)}
-                placeholder="搜索服务器或隧道"
+                placeholder={t("common.searchServersTunnels")}
               />
               <kbd
                 role="button"
                 tabIndex={0}
-                title="打开命令面板"
+                title={t("command.openTitle")}
                 onClick={() => setShowCommandPalette(true)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -1202,7 +1249,7 @@ function App() {
                 size={16}
                 className={workspaceRefreshing ? "icon-spin" : undefined}
               />
-              {workspaceRefreshing ? "刷新中…" : "刷新"}
+              {workspaceRefreshing ? t("common.refreshing") : t("common.refresh")}
             </button>
             <button
               className="primary-button"
@@ -1213,7 +1260,7 @@ function App() {
               }}
             >
               <Plus size={17} />
-              添加服务器
+              {t("common.addServer")}
             </button>
           </div>
         </header>
@@ -1233,9 +1280,9 @@ function App() {
               <section className="network-hero">
                 <div className="network-copy">
                   <span className="eyebrow">CONNECTION CONTROL</span>
-                  <h2>内网服务，一眼掌控。</h2>
+                  <h2>{t("overview.heroTitle")}</h2>
                   <p>
-                    每台服务器独立运行、独立选版本。配置在启动前验证，连接异常直接告诉你怎么修。
+                    {t("overview.heroBody")}
                   </p>
                   <div className="hero-actions">
                     <button
@@ -1245,7 +1292,7 @@ function App() {
                       onClick={() => void startAll()}
                     >
                       <Play size={16} fill="currentColor" />
-                      {bulkBusy ? "处理中…" : "启动全部"}
+                      {bulkBusy ? t("overview.processing") : t("overview.startAll")}
                     </button>
                     <button
                       className="ghost-button"
@@ -1254,7 +1301,7 @@ function App() {
                       onClick={() => void stopAll()}
                     >
                       <CircleStop size={16} />
-                      停止全部
+                      {t("overview.stopAll")}
                     </button>
                     <button
                       className="ghost-button"
@@ -1265,12 +1312,12 @@ function App() {
                       }}
                     >
                       <CirclePlus size={16} />
-                      添加服务器
+                      {t("common.addServer")}
                     </button>
                   </div>
                 </div>
 
-                <div className="connection-map" aria-label="连接状态示意图">
+                <div className="connection-map" aria-label={t("overview.connectionMapAria")}>
                   <span className="map-grid" />
                   <span className="map-line map-line-a" />
                   <span className="map-line map-line-b" />
@@ -1296,14 +1343,14 @@ function App() {
               <MetricsGrid metrics={metrics} />
               {liveMode && runtimeList.length === 0 && (
                 <EmptyState
-                  title="还没有可用的 frpc 运行时"
-                  description="先下载官方版本或导入本机 frpc，才能验证配置并启动连接。"
-                  actionLabel="获取官方 frpc"
+                  title={t("overview.noRuntimeTitle")}
+                  description={t("overview.noRuntimeDesc")}
+                  actionLabel={t("overview.getOfficialFrpc")}
                   onAction={() => {
                     setActiveNavigation("runtimes");
                     setShowOfficialReleases(true);
                   }}
-                  secondaryLabel="导入本机 frpc"
+                  secondaryLabel={t("overview.importLocalFrpc")}
                   onSecondaryAction={() => {
                     setActiveNavigation("runtimes");
                     setShowImportRuntime(true);
@@ -1328,13 +1375,13 @@ function App() {
               <MetricsGrid metrics={metrics} />
               {liveMode && runtimeList.length === 0 && (
                 <EmptyState
-                  title="还没有可用的 frpc 运行时"
-                  description="先下载官方版本或导入本机 frpc，才能验证配置并启动连接。"
-                  actionLabel="获取官方 frpc"
+                  title={t("overview.noRuntimeTitle")}
+                  description={t("overview.noRuntimeDesc")}
+                  actionLabel={t("overview.getOfficialFrpc")}
                   onAction={() => {
                     setShowOfficialReleases(true);
                   }}
-                  secondaryLabel="导入本机 frpc"
+                  secondaryLabel={t("overview.importLocalFrpc")}
                   onSecondaryAction={() => setShowImportRuntime(true)}
                 />
               )}
@@ -1353,8 +1400,8 @@ function App() {
                   <div className="section-heading">
                     <div>
                       <span className="eyebrow">RECENTLY DELETED</span>
-                      <h2>最近删除</h2>
-                      <p>软删除的服务器可恢复，Token 与隧道会一并还原。</p>
+                      <h2>{t("servers.recentlyDeleted")}</h2>
+                      <p>{t("servers.recentlyDeletedHint")}</p>
                     </div>
                   </div>
                   <div className="deleted-list">
@@ -1375,7 +1422,7 @@ function App() {
                           disabled={formBusy}
                           onClick={() => void handleRestoreDeleted(profile.id)}
                         >
-                          恢复
+                          {t("common.restore")}
                         </button>
                       </div>
                     ))}
@@ -1390,8 +1437,8 @@ function App() {
               <div className="section-heading">
                 <div>
                   <span className="eyebrow">TUNNELS</span>
-                  <h2>全部隧道</h2>
-                  <p>跨服务器查看本地端口到公网入口的映射关系。</p>
+                  <h2>{t("tunnels.heading")}</h2>
+                  <p>{t("tunnels.subtitle")}</p>
                 </div>
                 <button
                   className="filter-button"
@@ -1406,29 +1453,29 @@ function App() {
                   }}
                 >
                   <Plus size={15} />
-                  添加隧道
+                  {t("tunnels.add")}
                 </button>
               </div>
 
               {tunnels.length === 0 ? (
                 <EmptyState
-                  title="还没有隧道"
-                  description="先添加服务器，或创建 TCP / UDP / HTTP / HTTPS 隧道。"
-                  actionLabel="添加服务器"
+                  title={t("tunnels.emptyTitle")}
+                  description={t("tunnels.emptyDesc")}
+                  actionLabel={t("common.addServer")}
                   onAction={() => {
                     setFormError(null);
                     setShowAddServer(true);
                   }}
                 />
               ) : (
-                <div className="data-table" role="table" aria-label="隧道列表">
+                <div className="data-table" role="table" aria-label={t("tunnels.tableAria")}>
                   <div className="data-row data-header" role="row">
-                    <span>名称</span>
-                    <span>服务器</span>
-                    <span>类型</span>
-                    <span>本地</span>
-                    <span>公网</span>
-                    <span>状态</span>
+                    <span>{t("tunnels.colName")}</span>
+                    <span>{t("tunnels.colServer")}</span>
+                    <span>{t("tunnels.colType")}</span>
+                    <span>{t("tunnels.colLocal")}</span>
+                    <span>{t("tunnels.colPublic")}</span>
+                    <span>{t("tunnels.colStatus")}</span>
                   </div>
                   {tunnels.map((tunnel) => (
                     <button
@@ -1439,7 +1486,7 @@ function App() {
                       onClick={() => {
                         void (async () => {
                           if (!isTauri()) {
-                            setActionError("请在桌面应用中编辑隧道");
+                            setActionError(t("common.desktopOnly.editTunnel"));
                             return;
                           }
                           try {
@@ -1469,10 +1516,10 @@ function App() {
                       <span className={`state-chip state-${tunnel.state}`}>
                         <span className={`tunnel-state tunnel-${tunnel.state}`} />
                         {tunnel.state === "online"
-                          ? "在线"
+                          ? t("status.online")
                           : tunnel.state === "error"
-                            ? "异常"
-                            : "离线"}
+                            ? t("status.error")
+                            : t("status.offline")}
                       </span>
                     </button>
                   ))}
@@ -1494,6 +1541,7 @@ function App() {
               profiles={profiles}
               runtimes={runtimeList}
               liveMode={liveMode}
+              footnote={translate(appSettings.locale, "capability.footnote")}
               onOpenProfile={(profile) => setSelectedProfile(profile)}
               onOpenRuntimes={() => setActiveNavigation("runtimes")}
               onOpenLogs={() => setActiveNavigation("logs")}
@@ -1544,8 +1592,8 @@ function App() {
               <div className="section-heading">
                 <div>
                   <span className="eyebrow">PREFERENCES</span>
-                  <h2>应用设置</h2>
-                  <p>开机启动、最小化与延迟连接会写入本地设置并立即生效。</p>
+                  <h2>{t("settings.heading")}</h2>
+                  <p>{t("settings.subtitle")}</p>
                 </div>
               </div>
               {renderWorkspaceFeedback()}
@@ -1553,46 +1601,46 @@ function App() {
               <div className="settings-grid">
                 <label className="settings-row">
                   <div>
-                    <strong>外观主题</strong>
-                    <span>浅色、深色，或跟随系统</span>
+                    <strong>{t("settings.theme")}</strong>
+                    <span>{t("settings.themeHint")}</span>
                   </div>
                   <select
                     value={normalizeTheme(appSettings.theme)}
-                    aria-label="外观主题"
+                    aria-label={t("settings.theme")}
                     onChange={(event) =>
                       void patchSettings({
                         theme: event.target.value as ThemePreference,
                       })
                     }
                   >
-                    <option value="system">跟随系统</option>
-                    <option value="light">浅色</option>
-                    <option value="dark">深色</option>
+                    <option value="system">{t("settings.themeSystem")}</option>
+                    <option value="light">{t("settings.themeLight")}</option>
+                    <option value="dark">{t("settings.themeDark")}</option>
                   </select>
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>关闭窗口时</strong>
-                    <span>保持后台运行或直接退出</span>
+                    <strong>{t("settings.closeWhen")}</strong>
+                    <span>{t("settings.closeWhenHint")}</span>
                   </div>
                   <select
                     value={appSettings.closeBehavior}
-                    aria-label="关闭窗口行为"
+                    aria-label={t("settings.closeAria")}
                     onChange={(event) =>
                       void patchSettings({
                         closeBehavior: event.target.value as CloseBehavior,
                       })
                     }
                   >
-                    <option value="ask">每次询问</option>
-                    <option value="tray">最小化到托盘</option>
-                    <option value="quit">退出应用</option>
+                    <option value="ask">{t("settings.closeAsk")}</option>
+                    <option value="tray">{t("settings.closeTray")}</option>
+                    <option value="quit">{t("settings.closeQuit")}</option>
                   </select>
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>开机启动</strong>
-                    <span>登录系统后自动打开 Frpilot</span>
+                    <strong>{t("settings.launchAtLogin")}</strong>
+                    <span>{t("settings.launchAtLoginHint")}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1604,8 +1652,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>启动时最小化</strong>
-                    <span>启动后隐藏主窗口，仅保留托盘</span>
+                    <strong>{t("settings.launchMinimized")}</strong>
+                    <span>{t("settings.launchMinimizedHint")}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1619,15 +1667,15 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>启动后延迟连接</strong>
-                    <span>全局等待秒数，再启动已开启自动连接的服务器</span>
+                    <strong>{t("settings.startDelay")}</strong>
+                    <span>{t("settings.startDelayHint")}</span>
                   </div>
                   <input
                     className="settings-number"
                     type="number"
                     min={0}
                     max={600}
-                    aria-label="启动后延迟连接秒数"
+                    aria-label={t("settings.startDelayAria")}
                     value={appSettings.defaultStartDelaySeconds}
                     onChange={(event) => {
                       const value = Math.min(
@@ -1650,8 +1698,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>连接成功通知</strong>
-                    <span>连接建立或重连成功时提醒</span>
+                    <strong>{t("settings.notifyConnected")}</strong>
+                    <span>{t("settings.notifyConnectedHint")}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1663,8 +1711,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>断开 / 异常通知</strong>
-                    <span>意外断开或进入自动重连时提醒</span>
+                    <strong>{t("settings.notifyDisconnected")}</strong>
+                    <span>{t("settings.notifyDisconnectedHint")}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1678,8 +1726,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>认证失败通知</strong>
-                    <span>令牌或鉴权失败等永久错误时提醒</span>
+                    <strong>{t("settings.notifyAuthFailed")}</strong>
+                    <span>{t("settings.notifyAuthFailedHint")}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -1693,12 +1741,27 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>日志最低级别</strong>
-                    <span>日志页默认只显示该级别及以上的条目</span>
+                    <strong>{translate(appSettings.locale, "settings.updateNotify")}</strong>
+                    <span>{translate(appSettings.locale, "settings.updateNotifyHint")}</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={appSettings.notifications.updateAvailable}
+                    onChange={(event) =>
+                      void patchNotifications({
+                        updateAvailable: event.target.checked,
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-row">
+                  <div>
+                    <strong>{t("settings.logLevel")}</strong>
+                    <span>{t("settings.logLevelHint")}</span>
                   </div>
                   <select
                     value={appSettings.logs.level}
-                    aria-label="日志最低级别"
+                    aria-label={t("settings.logLevel")}
                     onChange={(event) =>
                       void patchSettings({
                         logs: {
@@ -1716,8 +1779,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>日志保留天数</strong>
-                    <span>超过天数的磁盘日志会被清理</span>
+                    <strong>{t("settings.logRetention")}</strong>
+                    <span>{t("settings.logRetentionHint")}</span>
                   </div>
                   <input
                     className="settings-number"
@@ -1725,7 +1788,7 @@ function App() {
                     min={1}
                     max={365}
                     value={appSettings.logs.retentionDays}
-                    aria-label="日志保留天数"
+                    aria-label={t("settings.logRetention")}
                     onChange={(event) =>
                       void patchSettings({
                         logs: {
@@ -1738,8 +1801,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>单文件大小上限 (MB)</strong>
-                    <span>超过后按日期分片轮转</span>
+                    <strong>{t("settings.logFileSize")}</strong>
+                    <span>{t("settings.logFileSizeHint")}</span>
                   </div>
                   <input
                     className="settings-number"
@@ -1747,7 +1810,7 @@ function App() {
                     min={1}
                     max={512}
                     value={appSettings.logs.maxFileSizeMb}
-                    aria-label="日志单文件大小上限"
+                    aria-label={t("settings.logFileSize")}
                     onChange={(event) =>
                       void patchSettings({
                         logs: {
@@ -1760,8 +1823,8 @@ function App() {
                 </label>
                 <label className="settings-row">
                   <div>
-                    <strong>每服务器保留文件数</strong>
-                    <span>超出数量的旧日志自动删除</span>
+                    <strong>{t("settings.logFileCount")}</strong>
+                    <span>{t("settings.logFileCountHint")}</span>
                   </div>
                   <input
                     className="settings-number"
@@ -1769,7 +1832,7 @@ function App() {
                     min={1}
                     max={50}
                     value={appSettings.logs.maxFilesPerProfile}
-                    aria-label="每服务器日志文件数"
+                    aria-label={t("settings.logFileCount")}
                     onChange={(event) =>
                       void patchSettings({
                         logs: {
@@ -1782,8 +1845,8 @@ function App() {
                 </label>
                 <div className="settings-row">
                   <div>
-                    <strong>数据目录</strong>
-                    <span>配置、运行时、日志与备份所在位置</span>
+                    <strong>{t("settings.dataDir")}</strong>
+                    <span>{t("settings.dataDirHint")}</span>
                     {appInfo.appDataDir && (
                       <span className="mono-cell">{appInfo.appDataDir}</span>
                     )}
@@ -1804,7 +1867,7 @@ function App() {
                             ...current,
                             appDataDir: opened,
                           }));
-                          setFolderHint("已打开文件夹");
+                          setFolderHint(t("settings.folderOpened"));
                           setActionError(null);
                         })
                         .catch((error) => {
@@ -1818,18 +1881,44 @@ function App() {
                         .finally(() => setFolderBusy(false));
                     }}
                   >
-                    {folderBusy ? "打开中…" : "打开文件夹"}
+                    {folderBusy ? t("settings.openingFolder") : t("settings.openFolder")}
                   </button>
                 </div>
                 <div className="settings-row">
                   <div>
-                    <strong>界面语言</strong>
-                    <span>当前仅简体中文；英文界面将在后续版本提供</span>
+                    <strong>{translate(appSettings.locale, "settings.updateCheck")}</strong>
+                    <span>
+                      {translate(appSettings.locale, "settings.updateCheckHint")}
+                      {updateHint ? ` · ${updateHint}` : ""}
+                    </span>
                   </div>
-                  <span className="settings-static-value" aria-label="界面语言">
-                    简体中文
-                  </span>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={!liveMode || updateBusy}
+                    onClick={() => void handleCheckUpdate()}
+                  >
+                    {updateBusy
+                      ? translate(appSettings.locale, "settings.updateChecking")
+                      : translate(appSettings.locale, "settings.updateNow")}
+                  </button>
                 </div>
+                <label className="settings-row">
+                  <div>
+                    <strong>{translate(appSettings.locale, "settings.locale")}</strong>
+                    <span>{translate(appSettings.locale, "settings.localeHint")}</span>
+                  </div>
+                  <select
+                    value={appSettings.locale === "en-US" ? "en-US" : "zh-CN"}
+                    aria-label={translate(appSettings.locale, "settings.locale")}
+                    onChange={(event) =>
+                      void patchSettings({ locale: event.target.value })
+                    }
+                  >
+                    <option value="zh-CN">{t("settings.localeZh")}</option>
+                    <option value="en-US">English</option>
+                  </select>
+                </label>
               </div>
             </section>
           )}
@@ -1924,6 +2013,21 @@ function App() {
                         (item): item is string => typeof item === "string",
                       )
                     : undefined,
+                  secretKey:
+                    typeof tunnelEditor.proxy.options.secretKey === "string"
+                      ? tunnelEditor.proxy.options.secretKey
+                      : undefined,
+                  role:
+                    tunnelEditor.proxy.options.role === "visitor"
+                      ? "visitor"
+                      : tunnelEditor.proxy.type === "stcp" ||
+                          tunnelEditor.proxy.type === "xtcp"
+                        ? "server"
+                        : undefined,
+                  serverName:
+                    typeof tunnelEditor.proxy.options.serverName === "string"
+                      ? tunnelEditor.proxy.options.serverName
+                      : undefined,
                   enabled: tunnelEditor.proxy.enabled,
                 }
               : undefined
@@ -1974,6 +2078,7 @@ function App() {
         items={commandItems}
       />
     </div>
+    </LocaleProvider>
   );
 }
 

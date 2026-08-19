@@ -5,11 +5,13 @@ use crate::domain::connection::ProcessState;
 use crate::domain::views::{profile_summary, ProfileSummaryView};
 use crate::error::AppResult;
 use crate::frpc::process_manager::ProcessRegistry;
+use crate::i18n::Locale;
 use crate::infrastructure::database::{profile_repo, proxy_repo, runtime_repo, Database};
 
 pub fn list_profile_summaries(
     db: &Database,
     processes: &Arc<ProcessRegistry>,
+    locale: Locale,
 ) -> AppResult<Vec<ProfileSummaryView>> {
     let profiles = profile_repo::list_active(db.connection())?;
     let mut summaries = Vec::with_capacity(profiles.len());
@@ -26,7 +28,7 @@ pub fn list_profile_summaries(
             }
             (runtime, _) => runtime,
         };
-        let mut summary = profile_summary(&profile, &proxies, runtime.as_ref());
+        let mut summary = profile_summary(&profile, &proxies, runtime.as_ref(), locale);
         let connection = processes.snapshot(&profile.id);
         summary.state = match connection.state {
             ProcessState::Running => "running".into(),

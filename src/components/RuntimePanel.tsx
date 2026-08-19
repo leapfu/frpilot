@@ -8,20 +8,9 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { runtimeSourceLabels } from "../lib/format";
+import { runtimeSourceLabel } from "../lib/format";
+import { useLocale, useT } from "../i18n";
 import type { DiscoveredSystemRuntime, RuntimeSummary } from "../types/domain";
-
-const sourceHintLabels: Record<string, string> = {
-  path: "PATH",
-  homebrew: "Homebrew",
-  scoop: "Scoop",
-  chocolatey: "Chocolatey",
-  "program-files": "Program Files",
-  manual: "手动安装",
-  "deep-scan": "用户目录",
-  "folder-scan": "指定文件夹",
-  system: "本机",
-};
 
 export function RuntimePanel({
   runtimes,
@@ -57,6 +46,22 @@ export function RuntimePanel({
   onDelete?: (runtime: RuntimeSummary) => void;
   onCleanupUnused?: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const sourceHintLabel = (hint: string) => {
+    switch (hint) {
+      case "manual":
+        return t("runtimes.source.manual");
+      case "deep-scan":
+        return t("runtimes.source.deepScan");
+      case "folder-scan":
+        return t("runtimes.source.folderScan");
+      case "system":
+        return t("runtimes.source.system");
+      default:
+        return hint;
+    }
+  };
   const pendingDiscovered = discovered.filter((item) => !item.alreadyImported);
   const unusedCount = runtimes.filter(
     (runtime) => runtime.source !== "bundled" && runtime.profileCount === 0,
@@ -67,8 +72,8 @@ export function RuntimePanel({
       <div className="section-heading runtime-heading">
         <div>
           <span className="eyebrow">RUNTIME LIBRARY</span>
-          <h2>frpc 运行时</h2>
-          <p>自动识别本机平台与已安装版本，也可下载官方包或导入自定义路径。</p>
+          <h2>{t("runtimes.heading")}</h2>
+          <p>{t("runtimes.subtitle")}</p>
         </div>
         <div className="heading-actions">
           {onCleanupUnused && (
@@ -79,16 +84,16 @@ export function RuntimePanel({
               onClick={onCleanupUnused}
               title={
                 unusedCount === 0
-                  ? "没有未使用的运行时"
-                  : `清理 ${unusedCount} 个未使用版本`
+                  ? t("runtimes.noUnused")
+                  : t("runtimes.cleanupCountTitle", { n: unusedCount })
               }
             >
-              清理未使用
+              {t("runtimes.cleanupUnused")}
             </button>
           )}
           <button className="secondary-button" type="button" onClick={onImport}>
             <Plus size={16} />
-            导入自定义版本
+            {t("runtimes.importCustom")}
           </button>
           <button
             className="primary-button"
@@ -102,7 +107,7 @@ export function RuntimePanel({
             ) : (
               <Download size={16} />
             )}
-            {officialBusy ? "正在打开官方列表…" : "获取官方版本"}
+            {officialBusy ? t("runtimes.openingOfficial") : t("runtimes.getOfficial")}
           </button>
         </div>
       </div>
@@ -112,11 +117,8 @@ export function RuntimePanel({
       <div className="discovered-runtime-block">
         <div className="discovered-runtime-header">
           <div>
-            <strong>本机已安装</strong>
-            <p>
-              快速扫描 PATH 与常见目录，并深度扫描用户主目录（跳过 Library、node_modules
-              等）。也可手动选择文件夹。
-            </p>
+            <strong>{t("runtimes.localInstalled")}</strong>
+            <p>{t("runtimes.scanHint")}</p>
           </div>
           <div className="heading-actions discovered-runtime-actions">
             <button
@@ -125,7 +127,7 @@ export function RuntimePanel({
               onClick={onBrowseFolder}
               disabled={discovering}
             >
-              选择文件夹
+              {t("runtimes.pickFolder")}
             </button>
             <button
               className="secondary-button"
@@ -134,7 +136,7 @@ export function RuntimePanel({
               disabled={discovering}
             >
               <RefreshCcw size={15} className={discovering ? "icon-spin" : undefined} />
-              {discovering ? "扫描中…" : "重新扫描"}
+              {discovering ? t("runtimes.scanning") : t("runtimes.rescan")}
             </button>
           </div>
         </div>
@@ -142,13 +144,13 @@ export function RuntimePanel({
         {discovering && (
           <div className="discovered-runtime-scanning" role="status" aria-live="polite">
             <RefreshCcw size={16} className="icon-spin" aria-hidden="true" />
-            <span>{scanMessage ?? "正在扫描本机 frpc…"}</span>
+            <span>{scanMessage ?? t("runtimes.scanningDefault")}</span>
           </div>
         )}
 
         {!discovering && discovered.length === 0 ? (
           <p className="discovered-runtime-empty">
-            未发现本机 frpc。点击「重新扫描」进行深度搜索，或使用「选择文件夹」定位解压目录。
+            {t("runtimes.noneFound")}
           </p>
         ) : discovered.length > 0 ? (
           <div
@@ -160,7 +162,7 @@ export function RuntimePanel({
                 <div className="discovered-runtime-meta">
                   <strong>v{item.version}</strong>
                   <span className="source-chip source-system">
-                    {sourceHintLabels[item.sourceHint] ?? item.sourceHint}
+                    {sourceHintLabel(item.sourceHint)}
                   </span>
                   <small>
                     {item.platform} · {item.architecture}
@@ -168,7 +170,7 @@ export function RuntimePanel({
                   <code title={item.path}>{item.path}</code>
                 </div>
                 {item.alreadyImported ? (
-                  <span className="discovered-imported">已导入</span>
+                  <span className="discovered-imported">{t("runtimes.alreadyImported")}</span>
                 ) : (
                   <button
                     className="primary-button"
@@ -176,7 +178,7 @@ export function RuntimePanel({
                     disabled={importingPath === item.path}
                     onClick={() => onImportDiscovered?.(item.path)}
                   >
-                    {importingPath === item.path ? "导入中…" : "一键导入"}
+                    {importingPath === item.path ? t("common.importing") : t("runtimes.oneClickImport")}
                   </button>
                 )}
               </div>
@@ -186,54 +188,54 @@ export function RuntimePanel({
 
         {pendingDiscovered.length > 0 && (
           <p className="discovered-runtime-hint">
-            导入后会复制到应用受管目录，不直接依赖系统路径。
+            {t("runtimes.copyHint")}
           </p>
         )}
       </div>
 
       {runtimes.length === 0 ? (
         <div className="empty-state">
-          <strong>还没有受管运行时</strong>
-          <p>可一键导入上方检测到的本机版本，或下载官方包 / 手动指定路径。</p>
+          <strong>{t("runtimes.emptyManaged")}</strong>
+          <p>{t("runtimes.emptyManagedHint")}</p>
           <div className="heading-actions">
             <button className="secondary-button" type="button" onClick={onImport}>
               <Plus size={16} />
-              导入自定义版本
+              {t("runtimes.importCustom")}
             </button>
             <button className="primary-button" type="button" onClick={onBrowseOfficial}>
               <Download size={16} />
-              获取官方版本
+              {t("runtimes.getOfficial")}
             </button>
           </div>
         </div>
       ) : (
-        <div className="runtime-table" role="table" aria-label="已安装 frpc 版本">
+        <div className="runtime-table" role="table" aria-label={t("runtimes.tableAria")}>
           <div className="runtime-row runtime-header" role="row">
-            <span>版本</span>
-            <span>来源</span>
-            <span>环境</span>
-            <span>使用情况</span>
-            <span>状态</span>
-            <span aria-label="操作" />
+            <span>{t("runtimes.colVersion")}</span>
+            <span>{t("runtimes.colSource")}</span>
+            <span>{t("runtimes.colEnv")}</span>
+            <span>{t("runtimes.colUsage")}</span>
+            <span>{t("runtimes.colStatus")}</span>
+            <span aria-label={t("runtimes.colActions")} />
           </div>
           {runtimes.map((runtime) => {
             const deleteBlocked =
               runtime.profileCount > 0 || runtime.source === "bundled";
             const deleteTitle =
               runtime.source === "bundled"
-                ? "内置运行时不可删除"
+                ? t("runtimes.bundledUndeletable")
                 : runtime.profileCount > 0
-                  ? `仍有 ${runtime.profileCount} 台服务器在使用`
-                  : "删除版本";
+                  ? t("runtimes.inUseBy", { n: runtime.profileCount })
+                  : t("runtimes.deleteVersion");
             return (
               <div className="runtime-row" role="row" key={runtime.id}>
                 <span className="runtime-version-cell">
                   <strong>v{runtime.version}</strong>
-                  {runtime.recommended && <small>推荐版本</small>}
+                  {runtime.recommended && <small>{t("runtimes.recommended")}</small>}
                 </span>
                 <span>
                   <span className={`source-chip source-${runtime.source}`}>
-                    {runtimeSourceLabels[runtime.source]}
+                    {runtimeSourceLabel(runtime.source, locale)}
                   </span>
                 </span>
                 <span className="runtime-environment">
@@ -241,10 +243,10 @@ export function RuntimePanel({
                   {runtime.platform} · {runtime.architecture}
                   <small>{runtime.size}</small>
                 </span>
-                <span>{runtime.profileCount} 台服务器</span>
+                <span>{t("runtimes.profileCount", { n: runtime.profileCount })}</span>
                 <span className="verified-state">
                   {runtime.verified ? <ShieldCheck size={16} /> : <Check size={16} />}
-                  {runtime.verified ? "已验证" : "待验证"}
+                  {runtime.verified ? t("runtimes.verified") : t("runtimes.unverified")}
                 </span>
                 <span className="runtime-actions">
                   <button
@@ -252,7 +254,7 @@ export function RuntimePanel({
                     className="icon-button"
                     disabled={busy || deleteBlocked || !onDelete}
                     title={deleteTitle}
-                    aria-label={`删除 v${runtime.version}`}
+                    aria-label={t("runtimes.deleteAria", { version: runtime.version })}
                     onClick={() => onDelete?.(runtime)}
                   >
                     <Trash2 size={15} />

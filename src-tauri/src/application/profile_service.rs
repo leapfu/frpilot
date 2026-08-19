@@ -329,6 +329,9 @@ mod tests {
                 custom_domains: None,
                 subdomain: None,
                 locations: None,
+                secret_key: None,
+                role: None,
+                server_name: None,
                 enabled: true,
             },
         )

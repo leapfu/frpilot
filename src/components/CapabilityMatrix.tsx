@@ -1,23 +1,33 @@
 import {
   CAPABILITY_FEATURES,
   capabilityCellLabel,
+  capabilityDescription,
   runtimeFeatureSupport,
 } from "../lib/runtimeCapabilities";
+import { useLocale, useT } from "../i18n";
 import type { RuntimeSummary } from "../types/domain";
 
-export function CapabilityMatrix({ runtimes }: { runtimes: RuntimeSummary[] }) {
+export function CapabilityMatrix({
+  runtimes,
+  footnote,
+}: {
+  runtimes: RuntimeSummary[];
+  footnote?: string;
+}) {
+  const t = useT();
+  const locale = useLocale();
   if (runtimes.length === 0) {
     return (
-      <p className="form-hint">暂无已安装运行时。导入或下载 frpc 后可查看能力矩阵。</p>
+      <p className="form-hint">{t("diagnostics.matrixEmpty")}</p>
     );
   }
 
   return (
     <div className="capability-matrix-wrap">
-      <table className="capability-matrix" aria-label="运行时能力矩阵">
+      <table className="capability-matrix" aria-label={t("diagnostics.matrixAria")}>
         <thead>
           <tr>
-            <th scope="col">能力</th>
+            <th scope="col">{t("diagnostics.capabilityCol")}</th>
             {runtimes.map((runtime) => (
               <th scope="col" key={runtime.id}>
                 <span className="capability-runtime-version">{runtime.version}</span>
@@ -31,14 +41,14 @@ export function CapabilityMatrix({ runtimes }: { runtimes: RuntimeSummary[] }) {
             <tr key={feature.id}>
               <th scope="row">
                 <strong>{feature.label}</strong>
-                <span>{feature.description}</span>
+                <span>{capabilityDescription(feature.id, locale)}</span>
               </th>
               {runtimes.map((runtime) => {
                 const cell = runtimeFeatureSupport(runtime, feature.id);
                 return (
                   <td key={`${runtime.id}-${feature.id}`}>
                     <span className={`capability-cell capability-${cell}`}>
-                      {capabilityCellLabel(cell)}
+                      {capabilityCellLabel(cell, locale)}
                     </span>
                   </td>
                 );
@@ -48,7 +58,7 @@ export function CapabilityMatrix({ runtimes }: { runtimes: RuntimeSummary[] }) {
         </tbody>
       </table>
       <p className="form-hint capability-footnote">
-        矩阵基于 frpc 版本号推断；STCP / XTCP 为 v1.0 规划能力，当前客户端尚未生成对应配置。
+        {footnote ?? t("capability.footnote")}
       </p>
     </div>
   );

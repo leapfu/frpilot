@@ -16,6 +16,7 @@ import {
   stopProfile,
 } from "./tauri";
 import { logStore } from "./logStore";
+import { translate, type MessageKey } from "../i18n";
 import type {
   BatchConnectionResult,
   ConnectionSnapshot,
@@ -84,7 +85,10 @@ function applyBatchResult(
   );
 }
 
-function summarizeBatchFailure(result: BatchConnectionResult): string | null {
+function summarizeBatchFailure(
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+  result: BatchConnectionResult,
+): string | null {
   if (result.failed.length === 0) {
     return null;
   }
@@ -92,13 +96,22 @@ function summarizeBatchFailure(result: BatchConnectionResult): string | null {
     const item = result.failed[0];
     return `${item.profileName}: ${item.error}`;
   }
-  return `${result.failed.length} 台服务器操作失败（例如 ${result.failed[0].profileName}）`;
+  return t("overview.batchFailMany", {
+    n: result.failed.length,
+    name: result.failed[0].profileName,
+  });
 }
 
 export function useConnectionControls(
   setProfiles: Dispatch<SetStateAction<ServerProfileSummary[]>>,
   refreshWorkspace: () => Promise<void>,
+  locale = "zh-CN",
 ) {
+  const t = useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) =>
+      translate(locale, key, params),
+    [locale],
+  );
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -106,7 +119,7 @@ export function useConnectionControls(
   const toggleConnection = useCallback(
     async (profile: ServerProfileSummary) => {
       if (!isTauri()) {
-        setActionError("请在桌面应用中控制连接");
+        setActionError(t("common.desktopOnly.controlConnection"));
         return;
       }
       setBusyProfileId(profile.id);
@@ -126,13 +139,13 @@ export function useConnectionControls(
         setBusyProfileId(null);
       }
     },
-    [refreshWorkspace, setProfiles],
+    [refreshWorkspace, setProfiles, t],
   );
 
   const retryConnection = useCallback(
     async (profile: ServerProfileSummary) => {
       if (!isTauri()) {
-        setActionError("请在桌面应用中控制连接");
+        setActionError(t("common.desktopOnly.controlConnection"));
         return;
       }
       setBusyProfileId(profile.id);
@@ -147,12 +160,12 @@ export function useConnectionControls(
         setBusyProfileId(null);
       }
     },
-    [refreshWorkspace, setProfiles],
+    [refreshWorkspace, setProfiles, t],
   );
 
   const startAll = useCallback(async () => {
     if (!isTauri()) {
-      setActionError("请在桌面应用中控制连接");
+      setActionError(t("common.desktopOnly.controlConnection"));
       return;
     }
     setBulkBusy(true);
@@ -160,7 +173,7 @@ export function useConnectionControls(
     try {
       const result = await startAllProfiles();
       setProfiles((current) => applyBatchResult(current, result));
-      const failure = summarizeBatchFailure(result);
+      const failure = summarizeBatchFailure(t, result);
       if (failure) {
         setActionError(failure);
       }
@@ -171,11 +184,11 @@ export function useConnectionControls(
     } finally {
       setBulkBusy(false);
     }
-  }, [refreshWorkspace, setProfiles]);
+  }, [refreshWorkspace, setProfiles, t]);
 
   const stopAll = useCallback(async () => {
     if (!isTauri()) {
-      setActionError("请在桌面应用中控制连接");
+      setActionError(t("common.desktopOnly.controlConnection"));
       return;
     }
     setBulkBusy(true);
@@ -183,7 +196,7 @@ export function useConnectionControls(
     try {
       const result = await stopAllProfiles();
       setProfiles((current) => applyBatchResult(current, result));
-      const failure = summarizeBatchFailure(result);
+      const failure = summarizeBatchFailure(t, result);
       if (failure) {
         setActionError(failure);
       }
@@ -194,7 +207,7 @@ export function useConnectionControls(
     } finally {
       setBulkBusy(false);
     }
-  }, [refreshWorkspace, setProfiles]);
+  }, [refreshWorkspace, setProfiles, t]);
 
   return {
     busyProfileId,

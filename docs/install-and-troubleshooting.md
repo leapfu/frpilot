@@ -43,7 +43,7 @@ npm run tauri build
 1. 打开应用，确认能进入主界面（无需注册账号）。
 2. 到 **运行时** 页：确认已有可用 frpc，或从官方列表下载，或导入本机已有二进制。
 3. **添加服务器**：填写名称、地址、端口与 Token。
-4. **添加隧道**（TCP / UDP / HTTP / HTTPS），确认本地服务已在监听。
+4. **添加隧道**（TCP / UDP / HTTP / HTTPS / STCP / XTCP），确认本地服务已在监听。
 5. 在概览或服务器详情中 **启动**；失败时先看日志，再跑 **诊断**。
 
 ## 2. 数据目录与迁移
@@ -200,7 +200,14 @@ com.frpilot.app/
 
 调大保留策略：设置中的日志选项。排障请先复现问题再立刻导出/复制相关日志。
 
-### 4.9 导入已有 frpc.toml
+### 4.9 检查应用更新失败
+
+设置里的「检查应用更新」会请求 GitHub Releases 上的 `latest.json`。
+
+- 当前安装包默认未签名，检查可能提示无法更新；这是预期行为。
+- 正式自动安装需要：`tauri signer generate` 生成密钥对，公钥写入 `src-tauri/tauri.conf.json`，私钥以 `TAURI_SIGNING_PRIVATE_KEY` 注入 Release 流水线，并打开 `createUpdaterArtifacts`。
+
+### 4.10 导入已有 frpc.toml
 
 支持导入常见 token 认证配置。注意：
 

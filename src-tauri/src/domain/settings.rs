@@ -14,7 +14,7 @@ pub struct NotificationSettings {
     pub connected: bool,
     pub disconnected: bool,
     pub auth_failed: bool,
-    /// Reserved for client auto-update (Batch 3). Kept for settings.json compatibility.
+    /// 检查到新版本时是否发送系统通知（需签名发布包）
     pub update_available: bool,
 }
 
