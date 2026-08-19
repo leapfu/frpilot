@@ -160,7 +160,7 @@ export function OfficialReleasesModal({
                 {elapsedSec > 0
                   ? ` ${t("modal.officialReleases.waited", { n: elapsedSec })}`
                   : ""}
-                {elapsedSec >= 15 ? t("modal.officialReleases.timeoutHint") : ""}
+                {elapsedSec >= 12 ? t("modal.officialReleases.timeoutHint") : ""}
               </p>
             </div>
           </div>

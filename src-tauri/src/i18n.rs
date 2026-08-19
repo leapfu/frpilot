@@ -219,6 +219,18 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
 
         (Locale::ZhCn, "runtime.invalid_folder") => "请选择有效的文件夹路径",
         (Locale::EnUs, "runtime.invalid_folder") => "Choose a valid folder path",
+        (Locale::ZhCn, "runtime.github_list_failed") => {
+            "无法访问 GitHub Releases，可能是网络超时或无法连接。可稍后重试，或改用「导入自定义版本」。"
+        }
+        (Locale::EnUs, "runtime.github_list_failed") => {
+            "Could not reach GitHub Releases (timeout or blocked). Retry later, or import a custom frpc instead."
+        }
+        (Locale::ZhCn, "runtime.github_download_failed") => {
+            "无法从 GitHub 下载官方包。可稍后重试，或改用「导入自定义版本」。"
+        }
+        (Locale::EnUs, "runtime.github_download_failed") => {
+            "Could not download the official package from GitHub. Retry later, or import a custom frpc instead."
+        }
         (Locale::ZhCn, "runtime.cleanup_none") => "没有可清理的未使用运行时",
         (Locale::EnUs, "runtime.cleanup_none") => "No unused runtimes to clean up",
         (Locale::ZhCn, "runtime.cleanup_done") => "已清理 {n} 个未使用运行时",
@@ -282,6 +294,8 @@ mod tests {
             tf(Locale::ZhCn, "notify.connected_body", &[("name", "Home")]),
             "Home 已连接"
         );
+        assert!(t(Locale::EnUs, "runtime.github_list_failed").contains("GitHub"));
+        assert!(t(Locale::ZhCn, "runtime.github_list_failed").contains("导入自定义版本"));
     }
 }
 

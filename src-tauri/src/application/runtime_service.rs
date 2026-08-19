@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::domain::official::{DownloadOfficialRequest, OfficialCatalog};
 use crate::domain::runtime::{
     DiscoveredSystemRuntime, RuntimeProbeRequest, RuntimeRecord, RuntimeSource, VerificationState,
 };
@@ -15,7 +14,6 @@ use crate::error::{AppError, AppResult};
 use crate::frpc::{process_manager::ProcessRegistry, runtime_discover, runtime_probe};
 use crate::i18n::{t, tf, Locale};
 use crate::infrastructure::database::{runtime_repo, Database};
-use crate::infrastructure::official_releases;
 use crate::infrastructure::paths;
 use crate::infrastructure::time::now_rfc3339;
 
@@ -164,19 +162,6 @@ pub fn discover_system_runtimes(
 ) -> AppResult<Vec<DiscoveredSystemRuntime>> {
     let installed = runtime_repo::list(db.connection())?;
     Ok(runtime_discover::discover_system_runtimes(&installed, deep))
-}
-
-pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {
-    official_releases::list_official_catalog(db)
-}
-
-pub fn download_official_runtime(
-    db: &Database,
-    app_data_dir: &Path,
-    request: DownloadOfficialRequest,
-    locale: Locale,
-) -> AppResult<RuntimeRecord> {
-    official_releases::download_official_runtime(db, app_data_dir, &request.version, locale)
 }
 
 pub fn resolve_runtime_for_profile(

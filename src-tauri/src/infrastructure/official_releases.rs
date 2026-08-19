@@ -15,7 +15,7 @@ use crate::domain::runtime::{
 };
 use crate::error::{AppError, AppResult};
 use crate::frpc::runtime_probe;
-use crate::i18n::Locale;
+use crate::i18n::{t, Locale};
 use crate::infrastructure::database::{runtime_repo, Database};
 use crate::infrastructure::paths;
 use crate::infrastructure::time::now_rfc3339;
@@ -24,6 +24,9 @@ const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/fatedier/frp/rel
 const GITHUB_DOWNLOAD_PREFIX: &str = "https://github.com/fatedier/frp/releases/download/";
 const USER_AGENT: &str = concat!("frpilot/", env!("CARGO_PKG_VERSION"));
 const RECOMMENDED_VERSION: &str = "0.70.1";
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const CATALOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
@@ -42,25 +45,33 @@ struct GithubAsset {
     browser_download_url: String,
 }
 
-pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {
-    let host = current_host_target()?;
+pub fn official_installed_versions(db: &Database) -> AppResult<Vec<String>> {
     let installed = runtime_repo::list(db.connection())?;
-    let installed_versions: Vec<String> = installed
-        .iter()
+    Ok(installed
+        .into_iter()
         .filter(|item| item.source == RuntimeSource::Official)
-        .map(|item| item.version.clone())
-        .collect();
+        .map(|item| item.version)
+        .collect())
+}
 
-    let client = http_client()?;
+pub fn list_official_catalog(
+    installed_versions: &[String],
+    locale: Locale,
+) -> AppResult<OfficialCatalog> {
+    let host = current_host_target()?;
+
+    let client = http_client(CATALOG_TIMEOUT)?;
     let response = client
         .get(GITHUB_RELEASES_URL)
         .header("Accept", "application/vnd.github+json")
         .send()
-        .map_err(http_error)?
+        .map_err(|_| github_error(locale, "runtime.github_list_failed"))?
         .error_for_status()
-        .map_err(http_error)?;
+        .map_err(|_| github_error(locale, "runtime.github_list_failed"))?;
 
-    let github_releases: Vec<GithubRelease> = response.json().map_err(http_error)?;
+    let github_releases: Vec<GithubRelease> = response
+        .json()
+        .map_err(|_| github_error(locale, "runtime.github_list_failed"))?;
     let mut releases = Vec::new();
 
     for release in github_releases
@@ -105,10 +116,10 @@ pub fn list_official_catalog(db: &Database) -> AppResult<OfficialCatalog> {
     })
 }
 
-pub fn download_official_runtime(
-    db: &Database,
+pub fn materialize_official_runtime(
     app_data_dir: &Path,
     version: &str,
+    installed_versions: &[String],
     locale: Locale,
 ) -> AppResult<RuntimeRecord> {
     let version = version.trim().trim_start_matches('v');
@@ -122,11 +133,7 @@ pub fn download_official_runtime(
         version, host.platform, host.architecture
     );
 
-    if let Some(existing) = runtime_repo::get(db.connection(), &runtime_id)? {
-        return Ok(existing);
-    }
-
-    let catalog = list_official_catalog(db)?;
+    let catalog = list_official_catalog(installed_versions, locale)?;
     let release = catalog
         .releases
         .into_iter()
@@ -158,11 +165,11 @@ pub fn download_official_runtime(
     fs::create_dir_all(&temp_dir).map_err(io_error)?;
 
     let archive_path = temp_dir.join(&asset_name);
-    download_file(&download_url, &archive_path)?;
+    download_file(&download_url, &archive_path, locale)?;
 
     if let Some(checksum_url) = release.checksum_url.as_ref() {
         ensure_official_download_url(checksum_url)?;
-        let expected = fetch_checksum(checksum_url, &asset_name)?;
+        let expected = fetch_checksum(checksum_url, &asset_name, locale)?;
         let actual = sha256_file(&archive_path)?;
         if !actual.eq_ignore_ascii_case(&expected) {
             let _ = fs::remove_dir_all(&temp_dir);
@@ -234,7 +241,6 @@ pub fn download_official_runtime(
         last_checked_at: now,
     };
 
-    runtime_repo::insert(db.connection(), &runtime)?;
     let _ = fs::remove_dir_all(&temp_dir);
     Ok(runtime)
 }
@@ -267,38 +273,39 @@ fn ensure_official_download_url(url: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn http_client() -> AppResult<reqwest::blocking::Client> {
+fn http_client(timeout: std::time::Duration) -> AppResult<reqwest::blocking::Client> {
     reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
-        .timeout(std::time::Duration::from_secs(120))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
         .build()
         .map_err(http_error)
 }
 
-fn download_file(url: &str, destination: &Path) -> AppResult<()> {
-    let client = http_client()?;
+fn download_file(url: &str, destination: &Path, locale: Locale) -> AppResult<()> {
+    let client = http_client(DOWNLOAD_TIMEOUT)?;
     let mut response = client
         .get(url)
         .send()
-        .map_err(http_error)?
+        .map_err(|_| github_error(locale, "runtime.github_download_failed"))?
         .error_for_status()
-        .map_err(http_error)?;
+        .map_err(|_| github_error(locale, "runtime.github_download_failed"))?;
 
     let mut file = File::create(destination).map_err(io_error)?;
     std::io::copy(&mut response, &mut file).map_err(io_error)?;
     Ok(())
 }
 
-fn fetch_checksum(checksum_url: &str, asset_name: &str) -> AppResult<String> {
-    let client = http_client()?;
+fn fetch_checksum(checksum_url: &str, asset_name: &str, locale: Locale) -> AppResult<String> {
+    let client = http_client(DOWNLOAD_TIMEOUT)?;
     let body = client
         .get(checksum_url)
         .send()
-        .map_err(http_error)?
+        .map_err(|_| github_error(locale, "runtime.github_download_failed"))?
         .error_for_status()
-        .map_err(http_error)?
+        .map_err(|_| github_error(locale, "runtime.github_download_failed"))?
         .text()
-        .map_err(http_error)?;
+        .map_err(|_| github_error(locale, "runtime.github_download_failed"))?;
 
     for line in body.lines() {
         let line = line.trim();
@@ -394,6 +401,10 @@ fn find_file_named(root: &Path, file_name: &str) -> AppResult<Option<PathBuf>> {
     Ok(None)
 }
 
+fn github_error(locale: Locale, key: &str) -> AppError {
+    AppError::Internal(t(locale, key).into())
+}
+
 fn http_error(error: impl ToString) -> AppError {
     AppError::Internal(format!("network error: {}", error.to_string()))
 }
@@ -417,5 +428,12 @@ mod tests {
     fn rejects_non_official_urls() {
         let error = ensure_official_download_url("https://evil.example/frpc.tar.gz").unwrap_err();
         assert!(matches!(error, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn catalog_times_out_sooner_than_download() {
+        assert_eq!(CATALOG_TIMEOUT.as_secs(), 20);
+        assert_eq!(CONNECT_TIMEOUT.as_secs(), 10);
+        assert!(DOWNLOAD_TIMEOUT > CATALOG_TIMEOUT);
     }
 }
