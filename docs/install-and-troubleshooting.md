@@ -1,7 +1,7 @@
 # 安装、迁移与故障排查
 
 - 适用版本：v0.2.0
-- 更新日期：2026-08-11
+- 更新日期：2026-08-19
 - 受众：本机试用者与开发者
 
 本文说明如何安装 Frpilot、数据保存在哪里、如何迁移/卸载，以及常见连接问题怎么查。
@@ -34,13 +34,13 @@ npm run tauri build
 
 注意：
 
-- macOS 未签名包可能提示「无法验证开发者」。可在「系统设置 → 隐私与安全性」中仍允许打开，或对 `.app` 执行：`xattr -dr com.apple.quarantine /path/to/FRPC\ Desktop.app`
+- macOS 未签名包可能提示「无法验证开发者」。可在「系统设置 → 隐私与安全性」中仍允许打开，或对 `.app` 执行：`xattr -dr com.apple.quarantine /path/to/Frpilot.app`
 - Windows SmartScreen 可能拦截未签名安装程序，选择「仍要运行」即可（仅在你信任构建来源时）
 - 正式签名与公证计划在 v0.5.0
 
 ### 1.3 首次启动建议流程
 
-1. 打开应用，确认能进入主界面（无需注册账号）。
+1. 打开应用，确认能进入主界面（无需注册账号）。语言在 **设置 → 界面语言** 切换，托盘与通知会同步。
 2. 到 **运行时** 页：确认已有可用 frpc，或从官方列表下载，或导入本机已有二进制。
 3. **添加服务器**：填写名称、地址、端口与 Token。
 4. **添加隧道**（TCP / UDP / HTTP / HTTPS / STCP / XTCP），确认本地服务已在监听。
@@ -62,7 +62,7 @@ npm run tauri build
 ```text
 com.frpilot.app/
 ├── frpilot.db       # 服务器、隧道、运行时元数据（SQLite）
-├── settings.json         # 主题、关闭行为、开机启动、日志策略等
+├── settings.json         # 主题、语言、关闭行为、开机启动、日志策略等
 ├── runtimes/             # 已下载/导入的 frpc 二进制
 ├── profiles/<id>/
 │   ├── frpc.toml         # 按版本生成的运行配置（含 Token，权限受限）
