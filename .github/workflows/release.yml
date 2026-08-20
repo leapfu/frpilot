@@ -60,7 +60,7 @@ jobs:
           releaseBody: |
             ## Frpilot v__VERSION__
 
-            自备 frps 的本地 frpc 桌面客户端。
+            自备 frps 的本地 frpc 桌面客户端。**功能正式冻结**；当前安装包**未做代码签名**。
 
             ### 下载
 
@@ -70,11 +70,14 @@ jobs:
             | macOS Intel (`x64`) | `.dmg`，未签名 |
             | Windows | `.msi` / `.exe`，未签名 |
 
-            macOS 若提示无法验证开发者，可在「隐私与安全性」中仍允许，或执行：
+            ### 打开说明
 
-            ```bash
-            xattr -dr com.apple.quarantine /path/to/Frpilot.app
-            ```
+            - macOS 若提示无法验证开发者：在「隐私与安全性」中仍允许，或执行  
+              `xattr -dr com.apple.quarantine /path/to/Frpilot.app`
+            - Windows SmartScreen 可能拦截：仅在信任本仓库发布来源时选择「仍要运行」
+            - 应用内「检查更新」可提示新版本；自动安装需后续签名发布后再启用
+
+            反馈请脱敏，不要贴 Token 或完整带密钥的配置。
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

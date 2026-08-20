@@ -15,8 +15,9 @@ import {
   stopAllProfiles,
   stopProfile,
 } from "./tauri";
+import { formatError } from "./errors";
 import { logStore } from "./logStore";
-import { translate, type MessageKey } from "../i18n";
+import { desktopOnlyMessage, translate, type MessageKey } from "../i18n";
 import type {
   BatchConnectionResult,
   ConnectionSnapshot,
@@ -30,7 +31,11 @@ function tunnelStateFromSnapshot(
   fallback: ServerProfileSummary["tunnels"][number]["state"],
 ): ServerProfileSummary["tunnels"][number]["state"] {
   const known = snapshot.tunnelStates?.find((item) => item.name === tunnelName);
-  if (known?.state === "online" || known?.state === "offline" || known?.state === "error") {
+  if (
+    known?.state === "online" ||
+    known?.state === "offline" ||
+    known?.state === "error"
+  ) {
     return known.state;
   }
   if (snapshot.state === "running") {
@@ -47,7 +52,8 @@ function tunnelStateFromSnapshot(
     : "offline";
 }
 
-function applyConnectionSnapshot(
+/** Merge a live connection snapshot into the workspace profile list (by id). */
+export function applyConnectionSnapshot(
   profiles: ServerProfileSummary[],
   snapshot: ConnectionSnapshot,
 ): ServerProfileSummary[] {
@@ -75,7 +81,7 @@ function applyConnectionSnapshot(
   });
 }
 
-function applyBatchResult(
+export function applyBatchResult(
   profiles: ServerProfileSummary[],
   result: BatchConnectionResult,
 ): ServerProfileSummary[] {
@@ -119,7 +125,7 @@ export function useConnectionControls(
   const toggleConnection = useCallback(
     async (profile: ServerProfileSummary) => {
       if (!isTauri()) {
-        setActionError(t("common.desktopOnly.controlConnection"));
+        setActionError(desktopOnlyMessage(t, "controlConnection"));
         return;
       }
       setBusyProfileId(profile.id);
@@ -133,7 +139,7 @@ export function useConnectionControls(
             : await startProfile(profile.id);
         setProfiles((current) => applyConnectionSnapshot(current, snapshot));
       } catch (error) {
-        setActionError(error instanceof Error ? error.message : String(error));
+        setActionError(formatError(error));
         await refreshWorkspace().catch(() => undefined);
       } finally {
         setBusyProfileId(null);
@@ -145,7 +151,7 @@ export function useConnectionControls(
   const retryConnection = useCallback(
     async (profile: ServerProfileSummary) => {
       if (!isTauri()) {
-        setActionError(t("common.desktopOnly.controlConnection"));
+        setActionError(desktopOnlyMessage(t, "controlConnection"));
         return;
       }
       setBusyProfileId(profile.id);
@@ -154,7 +160,7 @@ export function useConnectionControls(
         const snapshot = await restartProfile(profile.id);
         setProfiles((current) => applyConnectionSnapshot(current, snapshot));
       } catch (error) {
-        setActionError(error instanceof Error ? error.message : String(error));
+        setActionError(formatError(error));
         await refreshWorkspace().catch(() => undefined);
       } finally {
         setBusyProfileId(null);
@@ -165,7 +171,7 @@ export function useConnectionControls(
 
   const startAll = useCallback(async () => {
     if (!isTauri()) {
-      setActionError(t("common.desktopOnly.controlConnection"));
+      setActionError(desktopOnlyMessage(t, "controlConnection"));
       return;
     }
     setBulkBusy(true);
@@ -179,7 +185,7 @@ export function useConnectionControls(
       }
       await refreshWorkspace().catch(() => undefined);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
+      setActionError(formatError(error));
       await refreshWorkspace().catch(() => undefined);
     } finally {
       setBulkBusy(false);
@@ -188,7 +194,7 @@ export function useConnectionControls(
 
   const stopAll = useCallback(async () => {
     if (!isTauri()) {
-      setActionError(t("common.desktopOnly.controlConnection"));
+      setActionError(desktopOnlyMessage(t, "controlConnection"));
       return;
     }
     setBulkBusy(true);
@@ -202,7 +208,7 @@ export function useConnectionControls(
       }
       await refreshWorkspace().catch(() => undefined);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
+      setActionError(formatError(error));
       await refreshWorkspace().catch(() => undefined);
     } finally {
       setBulkBusy(false);
@@ -248,13 +254,10 @@ export function useLiveConnectionEvents(
           );
         },
       );
-      const unlistenLog = await listen<LogLineEvent>(
-        "connection://log",
-        (event) => {
-          if (disposed) return;
-          logStore.append(event.payload);
-        },
-      );
+      const unlistenLog = await listen<LogLineEvent>("connection://log", (event) => {
+        if (disposed) return;
+        logStore.append(event.payload);
+      });
       unlisteners.push(unlistenState, unlistenLog);
     }
 
@@ -273,4 +276,15 @@ export async function loadRecentLogs(): Promise<LogLineEvent[]> {
   const logs = await recentLogs({ limit: 200 });
   logStore.setLogs(logs);
   return logs;
+}
+
+let recentLogsLoaded = false;
+
+/** Loads persisted logs once; safe to call from Logs panel mount. */
+export async function ensureRecentLogsLoaded(): Promise<void> {
+  if (!isTauri() || recentLogsLoaded) {
+    return;
+  }
+  await loadRecentLogs();
+  recentLogsLoaded = true;
 }

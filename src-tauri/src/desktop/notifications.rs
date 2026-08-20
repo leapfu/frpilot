@@ -7,13 +7,21 @@ use crate::frpc::process_manager::is_permanent_failure_message;
 use crate::i18n::{t, tf};
 
 pub fn notify_connection_change(app: &AppHandle, snapshot: &ConnectionSnapshot) {
+    let app = app.clone();
+    let snapshot = snapshot.clone();
+    let _ = app.clone().run_on_main_thread(move || {
+        notify_connection_change_now(&app, &snapshot);
+    });
+}
+
+fn notify_connection_change_now(app: &AppHandle, snapshot: &ConnectionSnapshot) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
     let locale = current_locale(&state);
     let prefs = state
         .settings
-        .lock()
+        .try_lock()
         .ok()
         .map(|guard| guard.notifications.clone())
         .unwrap_or_else(|| crate::domain::settings::AppSettings::default().notifications);

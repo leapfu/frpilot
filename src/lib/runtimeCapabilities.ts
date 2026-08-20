@@ -98,10 +98,7 @@ export function runtimeFeatureSupport(
   }
 }
 
-export function capabilityCellLabel(
-  cell: CapabilityCell,
-  locale?: string,
-): string {
+export function capabilityCellLabel(cell: CapabilityCell, locale?: string): string {
   switch (cell) {
     case "yes":
       return translate(locale, "capability.yes");

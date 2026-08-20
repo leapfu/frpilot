@@ -2,8 +2,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::domain::profile::{RuntimePolicy, ServerProfile};
 use crate::error::{AppError, AppResult};
-use crate::infrastructure::time::now_rfc3339;
-
 pub fn insert(conn: &Connection, profile: &ServerProfile) -> AppResult<()> {
     conn.execute(
         "
@@ -93,41 +91,11 @@ pub fn update(conn: &Connection, profile: &ServerProfile) -> AppResult<()> {
     Ok(())
 }
 
-pub fn soft_delete(conn: &Connection, id: &str) -> AppResult<()> {
-    let now = now_rfc3339();
-    let changed = conn.execute(
-        "
-        UPDATE profiles
-        SET deleted_at = ?2, updated_at = ?2
-        WHERE id = ?1 AND deleted_at IS NULL
-        ",
-        params![id, now],
-    )?;
-
+pub fn hard_delete(conn: &Connection, id: &str) -> AppResult<()> {
+    let changed = conn.execute("DELETE FROM profiles WHERE id = ?1", params![id])?;
     if changed == 0 {
         return Err(AppError::NotFound(format!("profile not found: {id}")));
     }
-
-    Ok(())
-}
-
-pub fn restore(conn: &Connection, id: &str) -> AppResult<()> {
-    let now = now_rfc3339();
-    let changed = conn.execute(
-        "
-        UPDATE profiles
-        SET deleted_at = NULL, updated_at = ?2
-        WHERE id = ?1 AND deleted_at IS NOT NULL
-        ",
-        params![id, now],
-    )?;
-
-    if changed == 0 {
-        return Err(AppError::NotFound(format!(
-            "deleted profile not found: {id}"
-        )));
-    }
-
     Ok(())
 }
 

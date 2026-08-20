@@ -27,11 +27,7 @@ export function EmptyState({
           {actionLabel}
         </button>
         {secondaryLabel && onSecondaryAction && (
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={onSecondaryAction}
-          >
+          <button className="secondary-button" type="button" onClick={onSecondaryAction}>
             {secondaryLabel}
           </button>
         )}

@@ -2,6 +2,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
+/// App-pinned stable frpc version used for "follow recommended" and official release badges.
+pub const RECOMMENDED_FRPC_VERSION: &str = "0.70.1";
+
+pub fn normalize_frpc_version(version: &str) -> &str {
+    version.trim().trim_start_matches('v')
+}
+
+pub fn is_recommended_frpc_version(version: &str) -> bool {
+    normalize_frpc_version(version) == RECOMMENDED_FRPC_VERSION
+}
+
+pub fn is_recommended_runtime(
+    source: &crate::domain::runtime::RuntimeSource,
+    version: &str,
+) -> bool {
+    match source {
+        crate::domain::runtime::RuntimeSource::Bundled => true,
+        crate::domain::runtime::RuntimeSource::Official => is_recommended_frpc_version(version),
+        crate::domain::runtime::RuntimeSource::Custom => false,
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HostTarget {
@@ -58,6 +80,7 @@ pub struct OfficialRelease {
     pub compatible: bool,
     pub installed: bool,
     pub recommended: bool,
+    pub latest: bool,
     pub asset_name: Option<String>,
     pub download_url: Option<String>,
     pub size: Option<u64>,
@@ -70,6 +93,8 @@ pub struct OfficialCatalog {
     pub host: HostTarget,
     pub releases: Vec<OfficialRelease>,
     pub fetched_at: String,
+    pub recommended_version: String,
+    pub recommended_fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

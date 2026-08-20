@@ -39,9 +39,10 @@ pub(crate) fn try_lock_db(state: &AppState) -> Option<MutexGuard<'_, Database>> 
 }
 
 pub(crate) fn current_locale(state: &AppState) -> crate::i18n::Locale {
+    // try_lock: tray/notify must not block if settings are briefly held elsewhere.
     state
         .settings
-        .lock()
+        .try_lock()
         .ok()
         .map(|guard| crate::i18n::Locale::parse(&guard.locale))
         .unwrap_or_default()

@@ -1,19 +1,8 @@
 export type NavigationId =
-  | "overview"
-  | "servers"
-  | "tunnels"
-  | "logs"
-  | "diagnostics"
-  | "runtimes"
-  | "settings";
+  "overview" | "servers" | "tunnels" | "logs" | "diagnostics" | "runtimes" | "settings";
 
 export type ConnectionState =
-  | "running"
-  | "reconnecting"
-  | "starting"
-  | "stopping"
-  | "stopped"
-  | "failed";
+  "running" | "reconnecting" | "starting" | "stopping" | "stopped" | "failed";
 
 export type TunnelState = "online" | "offline" | "error";
 
@@ -318,6 +307,7 @@ export interface OfficialRelease {
   compatible: boolean;
   installed: boolean;
   recommended: boolean;
+  latest: boolean;
   assetName?: string | null;
   downloadUrl?: string | null;
   size?: number | null;
@@ -328,6 +318,8 @@ export interface OfficialCatalog {
   host: HostTarget;
   releases: OfficialRelease[];
   fetchedAt: string;
+  recommendedVersion: string;
+  recommendedFallback: boolean;
 }
 
 export interface TunnelRuntimeState {

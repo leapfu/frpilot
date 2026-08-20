@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { checkLocalPort, isTauri } from "../lib/tauri";
-import { useEscapeKey } from "../lib/useEscapeKey";
+import { formatError } from "../lib/errors";
 import type { ProxyType } from "../types/domain";
-import { useT } from "../i18n";
+import { desktopOnlyMessage, useT } from "../i18n";
+import { ModalActionFooter } from "./ModalActionFooter";
+import { ModalShell } from "./ModalShell";
 
 export interface TunnelFormInput {
   name: string;
@@ -25,12 +26,16 @@ interface TunnelModalProps {
   profileName: string;
   profiles?: Array<{ id: string; name: string }>;
   profileId?: string;
+  /** Profile is currently connected — saving needs reconnect to apply. */
+  profileLive?: boolean;
   initial?: Partial<TunnelFormInput>;
   busy?: boolean;
   error?: string | null;
   onClose: () => void;
-  onSubmit: (input: TunnelFormInput & { profileId?: string }) => Promise<void> | void;
-  onDelete?: () => Promise<void> | void;
+  onSubmit: (
+    input: TunnelFormInput & { profileId?: string; reconnect?: boolean },
+  ) => Promise<void> | void;
+  onDelete?: (options?: { reconnect?: boolean }) => Promise<void> | void;
 }
 
 export function TunnelModal({
@@ -38,6 +43,7 @@ export function TunnelModal({
   profileName,
   profiles,
   profileId: initialProfileId,
+  profileLive = false,
   initial,
   busy = false,
   error,
@@ -46,33 +52,26 @@ export function TunnelModal({
   onDelete,
 }: TunnelModalProps) {
   const t = useT();
-  useEscapeKey(!busy, onClose);
   const [name, setName] = useState(initial?.name ?? "");
   const [proxyType, setProxyType] = useState<ProxyType>(initial?.type ?? "tcp");
   const [localIp, setLocalIp] = useState(initial?.localIp ?? "127.0.0.1");
   const [localPort, setLocalPort] = useState(String(initial?.localPort ?? 22));
-  const [remotePort, setRemotePort] = useState(
-    String(initial?.remotePort ?? 6000),
-  );
+  const [remotePort, setRemotePort] = useState(String(initial?.remotePort ?? 6000));
   const [customDomains, setCustomDomains] = useState(
     (initial?.customDomains ?? []).join(", "),
   );
   const [subdomain, setSubdomain] = useState(initial?.subdomain ?? "");
-  const [locations, setLocations] = useState(
-    (initial?.locations ?? []).join(", "),
-  );
+  const [locations, setLocations] = useState((initial?.locations ?? []).join(", "));
   const [secretKey, setSecretKey] = useState(initial?.secretKey ?? "");
-  const [role, setRole] = useState<"server" | "visitor">(
-    initial?.role ?? "server",
-  );
+  const [role, setRole] = useState<"server" | "visitor">(initial?.role ?? "server");
   const [serverName, setServerName] = useState(initial?.serverName ?? "");
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-  const [profileId, setProfileId] = useState(
-    initialProfileId ?? profiles?.[0]?.id ?? "",
-  );
+  const [profileId, setProfileId] = useState(initialProfileId ?? profiles?.[0]?.id ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [portHint, setPortHint] = useState<string | null>(null);
   const [portBusy, setPortBusy] = useState(false);
+  const [reconnectAfterSave, setReconnectAfterSave] = useState(profileLive);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(initial?.name ?? "");
@@ -90,7 +89,9 @@ export function TunnelModal({
     setProfileId(initialProfileId ?? profiles?.[0]?.id ?? "");
     setConfirmDelete(false);
     setPortHint(null);
-  }, [initial, initialProfileId, profiles]);
+    setReconnectAfterSave(profileLive);
+    setValidationError(null);
+  }, [initial, initialProfileId, profiles, profileLive]);
 
   const needsRemotePort = proxyType === "tcp" || proxyType === "udp";
   const needsDomains = proxyType === "http" || proxyType === "https";
@@ -99,7 +100,7 @@ export function TunnelModal({
 
   async function handleCheckPort() {
     if (!isTauri()) {
-      setPortHint(t("common.desktopOnly.checkPort"));
+      setPortHint(desktopOnlyMessage(t, "checkPort"));
       return;
     }
     setPortBusy(true);
@@ -108,7 +109,7 @@ export function TunnelModal({
       const result = await checkLocalPort(localIp.trim(), Number(localPort));
       setPortHint(result.detail);
     } catch (err) {
-      setPortHint(err instanceof Error ? err.message : String(err));
+      setPortHint(formatError(err));
     } finally {
       setPortBusy(false);
     }
@@ -125,14 +126,18 @@ export function TunnelModal({
       .map((item) => item.trim())
       .filter(Boolean);
     if (needsDomains && domains.length === 0 && !subdomain.trim()) {
+      setValidationError(t("common.validation.httpDomain"));
       return;
     }
     if (needsSecret && !secretKey.trim()) {
+      setValidationError(t("common.validation.secretKey"));
       return;
     }
     if (isVisitor && !serverName.trim()) {
+      setValidationError(t("common.validation.visitorServerName"));
       return;
     }
+    setValidationError(null);
     await onSubmit({
       name: name.trim(),
       type: proxyType,
@@ -147,6 +152,7 @@ export function TunnelModal({
       serverName: needsSecret && isVisitor ? serverName.trim() : undefined,
       enabled,
       profileId: mode === "create" ? profileId : undefined,
+      reconnect: profileLive && reconnectAfterSave,
     });
   }
 
@@ -156,251 +162,236 @@ export function TunnelModal({
   const typeLabel = proxyType.toUpperCase();
 
   return (
-    <div className="drawer-layer modal-layer" role="presentation">
-      <button
-        type="button"
-        className="drawer-backdrop"
-        aria-label={t("modal.tunnel.closeAria")}
-        onClick={onClose}
-      />
-      <form
-        className="modal-card"
-        onSubmit={handleSubmit}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="drawer-header">
-          <div>
-            <span className="eyebrow">
-              {mode === "create" ? "NEW TUNNEL" : "EDIT TUNNEL"}
-            </span>
-            <h2>
-              {mode === "create"
-                ? t("modal.tunnel.addTitle", { type: typeLabel })
-                : t("modal.tunnel.editTitle", { type: typeLabel })}
-            </h2>
-            <p>{t("modal.tunnel.bindTo", { name: titleProfile })}</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="form-grid">
-          {showProfilePicker && (
-            <label>
-              <span>{t("common.server")}</span>
-              <select
-                required
-                value={profileId}
-                onChange={(event) => setProfileId(event.target.value)}
-              >
-                {profiles?.map((profile) => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+    <ModalShell
+      as="form"
+      onSubmit={handleSubmit}
+      closeAriaLabel={t("modal.tunnel.closeAria")}
+      title={
+        mode === "create"
+          ? t("modal.tunnel.addTitle", { type: typeLabel })
+          : t("modal.tunnel.editTitle", { type: typeLabel })
+      }
+      subtitle={t("modal.tunnel.bindTo", { name: titleProfile })}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <ModalActionFooter
+          busy={busy}
+          onCancel={onClose}
+          submitLabel={
+            mode === "create"
+              ? profileLive && reconnectAfterSave
+                ? t("modal.tunnel.createAndReconnect")
+                : t("modal.tunnel.create")
+              : profileLive && reconnectAfterSave
+                ? t("modal.tunnel.saveAndReconnect")
+                : t("common.save")
+          }
+          danger={
+            mode === "edit" && onDelete
+              ? {
+                  idleLabel: t("modal.tunnel.delete"),
+                  confirmLabel: t("common.confirmDelete"),
+                  confirming: confirmDelete,
+                  onAskConfirm: () => setConfirmDelete(true),
+                  onConfirm: () =>
+                    void onDelete({
+                      reconnect: profileLive && reconnectAfterSave,
+                    }),
+                }
+              : undefined
+          }
+        />
+      }
+    >
+      <div className="form-grid">
+        {showProfilePicker && (
           <label>
-            <span>{t("modal.tunnel.type")}</span>
+            <span>{t("common.server")}</span>
             <select
-              value={proxyType}
-              disabled={mode === "edit"}
-              onChange={(event) => setProxyType(event.target.value as ProxyType)}
+              required
+              value={profileId}
+              onChange={(event) => setProfileId(event.target.value)}
             >
-              <option value="tcp">TCP</option>
-              <option value="udp">UDP</option>
-              <option value="http">HTTP</option>
-              <option value="https">HTTPS</option>
-              <option value="stcp">STCP</option>
-              <option value="xtcp">XTCP</option>
+              {profiles?.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.name}
+                </option>
+              ))}
             </select>
           </label>
+        )}
+        <label>
+          <span>{t("modal.tunnel.type")}</span>
+          <select
+            value={proxyType}
+            disabled={mode === "edit"}
+            onChange={(event) => setProxyType(event.target.value as ProxyType)}
+          >
+            <option value="tcp">TCP</option>
+            <option value="udp">UDP</option>
+            <option value="http">HTTP</option>
+            <option value="https">HTTPS</option>
+            <option value="stcp">STCP</option>
+            <option value="xtcp">XTCP</option>
+          </select>
+        </label>
+        <label>
+          <span>{t("common.name")}</span>
+          <input
+            required
+            maxLength={64}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={needsDomains ? "web" : "ssh"}
+          />
+        </label>
+        <label>
+          <span>
+            {isVisitor ? t("modal.tunnel.bindAddr") : t("modal.tunnel.localAddr")}
+          </span>
+          <input
+            required
+            value={localIp}
+            onChange={(event) => setLocalIp(event.target.value)}
+          />
+        </label>
+        <label>
+          <span>
+            {isVisitor ? t("modal.tunnel.bindPort") : t("modal.tunnel.localPort")}
+          </span>
+          <input
+            required
+            type="number"
+            min={1}
+            max={65535}
+            value={localPort}
+            onChange={(event) => setLocalPort(event.target.value)}
+          />
+        </label>
+        {proxyType !== "udp" && !isVisitor && (
+          <div className="full-span port-check-row">
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy || portBusy}
+              onClick={() => void handleCheckPort()}
+            >
+              {portBusy ? t("modal.tunnel.checkingPort") : t("modal.tunnel.checkPort")}
+            </button>
+            {portHint && <p className="form-hint">{portHint}</p>}
+          </div>
+        )}
+        {needsRemotePort && (
           <label>
-            <span>{t("common.name")}</span>
-            <input
-              required
-              maxLength={64}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={needsDomains ? "web" : "ssh"}
-            />
-          </label>
-          <label>
-            <span>{isVisitor ? t("modal.tunnel.bindAddr") : t("modal.tunnel.localAddr")}</span>
-            <input
-              required
-              value={localIp}
-              onChange={(event) => setLocalIp(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>{isVisitor ? t("modal.tunnel.bindPort") : t("modal.tunnel.localPort")}</span>
+            <span>{t("modal.tunnel.remotePort")}</span>
             <input
               required
               type="number"
               min={1}
               max={65535}
-              value={localPort}
-              onChange={(event) => setLocalPort(event.target.value)}
+              value={remotePort}
+              onChange={(event) => setRemotePort(event.target.value)}
             />
           </label>
-          {proxyType !== "udp" && !isVisitor && (
-            <div className="full-span port-check-row">
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={busy || portBusy}
-                onClick={() => void handleCheckPort()}
-              >
-                {portBusy ? t("modal.tunnel.checkingPort") : t("modal.tunnel.checkPort")}
-              </button>
-              {portHint && <p className="form-hint">{portHint}</p>}
-            </div>
-          )}
-          {needsRemotePort && (
+        )}
+        {needsDomains && (
+          <>
             <label>
-              <span>{t("modal.tunnel.remotePort")}</span>
+              <span>{t("modal.tunnel.customDomains")}</span>
               <input
-                required
-                type="number"
-                min={1}
-                max={65535}
-                value={remotePort}
-                onChange={(event) => setRemotePort(event.target.value)}
+                value={customDomains}
+                onChange={(event) => setCustomDomains(event.target.value)}
+                placeholder="app.example.com, www.example.com"
               />
             </label>
-          )}
-          {needsDomains && (
-            <>
+            <label>
+              <span>{t("modal.tunnel.subdomain")}</span>
+              <input
+                value={subdomain}
+                onChange={(event) => setSubdomain(event.target.value)}
+                placeholder={t("modal.tunnel.subdomainPlaceholder")}
+              />
+            </label>
+            <label className="full-span">
+              <span>{t("modal.tunnel.locations")}</span>
+              <input
+                value={locations}
+                onChange={(event) => setLocations(event.target.value)}
+                placeholder="/api, /admin"
+              />
+            </label>
+            <p className="form-hint full-span">{t("modal.tunnel.httpNeedDomain")}</p>
+          </>
+        )}
+        {needsSecret && (
+          <>
+            <label>
+              <span>{t("modal.tunnel.role")}</span>
+              <select
+                value={role}
+                onChange={(event) => setRole(event.target.value as "server" | "visitor")}
+                aria-label={t("modal.tunnel.roleAria")}
+              >
+                <option value="server">{t("modal.tunnel.roleServer")}</option>
+                <option value="visitor">{t("modal.tunnel.roleVisitor")}</option>
+              </select>
+            </label>
+            <label>
+              <span>secretKey</span>
+              <input
+                required
+                type="password"
+                autoComplete="off"
+                value={secretKey}
+                onChange={(event) => setSecretKey(event.target.value)}
+                placeholder={t("modal.tunnel.secretPlaceholder")}
+              />
+            </label>
+            {isVisitor && (
               <label>
-                <span>{t("modal.tunnel.customDomains")}</span>
-                <input
-                  value={customDomains}
-                  onChange={(event) => setCustomDomains(event.target.value)}
-                  placeholder="app.example.com, www.example.com"
-                />
-              </label>
-              <label>
-                <span>{t("modal.tunnel.subdomain")}</span>
-                <input
-                  value={subdomain}
-                  onChange={(event) => setSubdomain(event.target.value)}
-                  placeholder={t("modal.tunnel.subdomainPlaceholder")}
-                />
-              </label>
-              <label className="full-span">
-                <span>{t("modal.tunnel.locations")}</span>
-                <input
-                  value={locations}
-                  onChange={(event) => setLocations(event.target.value)}
-                  placeholder="/api, /admin"
-                />
-              </label>
-              <p className="form-hint full-span">
-                {t("modal.tunnel.httpNeedDomain")}
-              </p>
-            </>
-          )}
-          {needsSecret && (
-            <>
-              <label>
-                <span>{t("modal.tunnel.role")}</span>
-                <select
-                  value={role}
-                  onChange={(event) =>
-                    setRole(event.target.value as "server" | "visitor")
-                  }
-                  aria-label={t("modal.tunnel.roleAria")}
-                >
-                  <option value="server">{t("modal.tunnel.roleServer")}</option>
-                  <option value="visitor">{t("modal.tunnel.roleVisitor")}</option>
-                </select>
-              </label>
-              <label>
-                <span>secretKey</span>
+                <span>{t("modal.tunnel.peerServerName")}</span>
                 <input
                   required
-                  type="password"
-                  autoComplete="off"
-                  value={secretKey}
-                  onChange={(event) => setSecretKey(event.target.value)}
-                  placeholder={t("modal.tunnel.secretPlaceholder")}
+                  value={serverName}
+                  onChange={(event) => setServerName(event.target.value)}
+                  placeholder={t("modal.tunnel.peerNamePlaceholder")}
                 />
               </label>
-              {isVisitor && (
-                <label>
-                  <span>{t("modal.tunnel.peerServerName")}</span>
-                  <input
-                    required
-                    value={serverName}
-                    onChange={(event) => setServerName(event.target.value)}
-                    placeholder={t("modal.tunnel.peerNamePlaceholder")}
-                  />
-                </label>
-              )}
-              <p className="form-hint full-span">
-                {isVisitor
-                  ? t("modal.tunnel.visitorHint")
-                  : t("modal.tunnel.serverHint")}
-              </p>
-            </>
-          )}
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>{t("modal.tunnel.enabled")}</span>
-          </label>
-        </div>
-
-        {error && <p className="form-error">{error}</p>}
-
-        <div className="drawer-footer drawer-footer-split">
-          <div className="danger-actions">
-            {mode === "edit" && onDelete && (
-              <>
-                {!confirmDelete ? (
-                  <button
-                    className="ghost-button danger-text"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    {t("modal.tunnel.delete")}
-                  </button>
-                ) : (
-                  <button
-                    className="secondary-button danger-text"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void onDelete()}
-                  >
-                    {t("common.confirmDelete")}
-                  </button>
-                )}
-              </>
             )}
-          </div>
-          <div className="footer-actions">
-            <button className="secondary-button" type="button" onClick={onClose}>
-              {t("common.cancel")}
-            </button>
-            <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? t("common.saving") : mode === "create" ? t("modal.tunnel.create") : t("common.save")}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+            <p className="form-hint full-span">
+              {isVisitor ? t("modal.tunnel.visitorHint") : t("modal.tunnel.serverHint")}
+            </p>
+          </>
+        )}
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event) => setEnabled(event.target.checked)}
+          />
+          <span>{t("modal.tunnel.enabled")}</span>
+        </label>
+        {profileLive && (
+          <>
+            <p className="form-hint full-span">{t("modal.tunnel.liveHint")}</p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={reconnectAfterSave}
+                onChange={(event) => setReconnectAfterSave(event.target.checked)}
+              />
+              <span>{t("modal.tunnel.reconnectAfterSave")}</span>
+            </label>
+          </>
+        )}
+      </div>
+
+      {(validationError || error) && (
+        <p className="form-error" role="alert">
+          {validationError || error}
+        </p>
+      )}
+    </ModalShell>
   );
 }

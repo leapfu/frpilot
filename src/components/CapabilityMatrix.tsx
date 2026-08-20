@@ -17,9 +17,7 @@ export function CapabilityMatrix({
   const t = useT();
   const locale = useLocale();
   if (runtimes.length === 0) {
-    return (
-      <p className="form-hint">{t("diagnostics.matrixEmpty")}</p>
-    );
+    return <p className="form-hint">{t("overview.noRuntimeDesc")}</p>;
   }
 
   return (

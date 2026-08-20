@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use tar::Archive;
 
 use crate::domain::official::{
-    current_host_target, OfficialCatalog, OfficialRelease, OfficialReleaseAsset,
+    current_host_target, is_recommended_frpc_version, OfficialCatalog, OfficialRelease,
+    OfficialReleaseAsset, RECOMMENDED_FRPC_VERSION,
 };
 use crate::domain::runtime::{
     RuntimeProbeRequest, RuntimeRecord, RuntimeSource, VerificationState,
@@ -23,7 +24,6 @@ use crate::infrastructure::time::now_rfc3339;
 const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/fatedier/frp/releases?per_page=30";
 const GITHUB_DOWNLOAD_PREFIX: &str = "https://github.com/fatedier/frp/releases/download/";
 const USER_AGENT: &str = concat!("frpilot/", env!("CARGO_PKG_VERSION"));
-const RECOMMENDED_VERSION: &str = "0.70.1";
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const CATALOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
@@ -89,7 +89,8 @@ pub fn list_official_catalog(
         let installed_flag = installed_versions.iter().any(|item| item == &version);
 
         releases.push(OfficialRelease {
-            recommended: version == RECOMMENDED_VERSION,
+            recommended: is_recommended_frpc_version(&version),
+            latest: false,
             compatible: matched.is_some(),
             installed: installed_flag,
             asset_name: matched.as_ref().map(|asset| asset.name.clone()),
@@ -103,16 +104,37 @@ pub fn list_official_catalog(
         });
     }
 
-    if !releases.iter().any(|item| item.recommended) {
+    let mut recommended_fallback = false;
+    if !releases
+        .iter()
+        .any(|item| item.recommended && item.compatible)
+    {
         if let Some(first) = releases.iter_mut().find(|item| item.compatible) {
             first.recommended = true;
+            recommended_fallback = true;
         }
     }
+
+    let mut marked_latest = false;
+    for release in releases.iter_mut() {
+        if release.compatible && !marked_latest {
+            release.latest = true;
+            marked_latest = true;
+        }
+    }
+
+    releases.sort_by(|left, right| {
+        let left_priority = i32::from(left.recommended && left.compatible);
+        let right_priority = i32::from(right.recommended && right.compatible);
+        right_priority.cmp(&left_priority)
+    });
 
     Ok(OfficialCatalog {
         host,
         releases,
         fetched_at: now_rfc3339(),
+        recommended_version: RECOMMENDED_FRPC_VERSION.to_string(),
+        recommended_fallback,
     })
 }
 

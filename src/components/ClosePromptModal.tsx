@@ -1,6 +1,5 @@
-import { X } from "lucide-react";
 import { useT } from "../i18n";
-import { useEscapeKey } from "../lib/useEscapeKey";
+import { ModalShell } from "./ModalShell";
 
 interface ClosePromptModalProps {
   onMinimize: () => void;
@@ -14,37 +13,15 @@ export function ClosePromptModal({
   onCancel,
 }: ClosePromptModalProps) {
   const t = useT();
-  useEscapeKey(true, onCancel);
+
   return (
-    <div className="drawer-layer modal-layer" role="presentation">
-      <button
-        type="button"
-        className="drawer-backdrop"
-        aria-label={t("modal.closePrompt.cancelCloseAria")}
-        onClick={onCancel}
-      />
-      <div
-        className="modal-card close-prompt-card"
-        role="dialog"
-        aria-modal="true"
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="drawer-header">
-          <div>
-            <span className="eyebrow">CLOSE WINDOW</span>
-            <h2>{t("modal.closePrompt.title")}</h2>
-            <p>{t("modal.closePrompt.body")}</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onCancel}
-            aria-label={t("common.cancel")}
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <ModalShell
+      closeAriaLabel={t("modal.closePrompt.cancelCloseAria")}
+      title={t("modal.closePrompt.title")}
+      subtitle={t("modal.closePrompt.body")}
+      onClose={onCancel}
+      cardClassName="close-prompt-card"
+      footer={
         <div className="drawer-footer drawer-footer-wrap">
           <button className="secondary-button" type="button" onClick={onCancel}>
             {t("common.cancel")}
@@ -56,7 +33,7 @@ export function ClosePromptModal({
             {t("modal.closePrompt.quit")}
           </button>
         </div>
-      </div>
-    </div>
+      }
+    />
   );
 }

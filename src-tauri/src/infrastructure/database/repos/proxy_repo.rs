@@ -86,28 +86,10 @@ pub fn soft_delete(conn: &Connection, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn soft_delete_by_profile(conn: &Connection, profile_id: &str) -> AppResult<()> {
-    let now = now_rfc3339();
+pub fn hard_delete_by_profile(conn: &Connection, profile_id: &str) -> AppResult<()> {
     conn.execute(
-        "
-        UPDATE proxies
-        SET deleted_at = ?2, updated_at = ?2
-        WHERE profile_id = ?1 AND deleted_at IS NULL
-        ",
-        params![profile_id, now],
-    )?;
-    Ok(())
-}
-
-pub fn restore_by_profile(conn: &Connection, profile_id: &str) -> AppResult<()> {
-    let now = now_rfc3339();
-    conn.execute(
-        "
-        UPDATE proxies
-        SET deleted_at = NULL, updated_at = ?2
-        WHERE profile_id = ?1 AND deleted_at IS NOT NULL
-        ",
-        params![profile_id, now],
+        "DELETE FROM proxies WHERE profile_id = ?1",
+        params![profile_id],
     )?;
     Ok(())
 }

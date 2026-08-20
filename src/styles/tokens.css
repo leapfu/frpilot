@@ -1,0 +1,198 @@
+:root {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  color-scheme: light;
+
+  /* 底：灰画布 + 白分组，侧栏略深一档 */
+  --ink: #1c1c1e;
+  --muted: #636366;
+  --faint: #8e8e93;
+  --canvas: #f2f2f7;
+  --panel: #ffffff;
+  --panel-muted: #ececf1;
+  --line: #e5e5ea;
+  --line-strong: #d1d1d6;
+  --line-soft: #efeff4;
+  --sidebar: #ececf1;
+  --sidebar-muted: #3a3a3c;
+  --sidebar-faint: #8e8e93;
+  --sidebar-active: #ffffff;
+  --sidebar-active-ink: #1c1c1e;
+
+  /* 强调色只用青绿；其余色只表达状态/协议 */
+  --green: #1a7a64;
+  --green-dark: #146554;
+  --green-bright: #1a7a64;
+  --green-soft: #e7f4ef;
+  --accent: var(--green);
+  --on-accent: #ffffff;
+  --amber: #b86a1c;
+  --blue: #0a64d6;
+  --blue-soft: #e8f1ff;
+  --orange: #d4692a;
+  --orange-soft: #fff1e8;
+  --violet: #6b5cd6;
+  --violet-soft: #eeeaff;
+  --red: #c4473a;
+  --red-soft: #ffece9;
+
+  --status-running-fg: #146554;
+  --status-running-bg: #e7f4ef;
+  --status-reconnecting-fg: #b86a1c;
+  --status-reconnecting-bg: #fff1e8;
+  --status-starting-fg: #0a64d6;
+  --status-starting-bg: #e8f1ff;
+  --status-idle-fg: #6e6e73;
+  --status-idle-bg: #ececf1;
+  --status-failed-fg: #c4473a;
+  --status-failed-bg: #ffece9;
+
+  /* 日志级别与连接状态色对齐 */
+  --log-level-info-fg: var(--status-running-fg);
+  --log-level-warn-fg: var(--status-reconnecting-fg);
+  --log-level-error-fg: var(--status-failed-fg);
+  --log-level-debug-fg: var(--status-idle-fg);
+
+  /* 面板内统一间距 */
+  --panel-gap: var(--space-4);
+  --panel-inset: var(--space-3);
+
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --card-shadow: var(--shadow);
+  --shadow-inset: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  --control-bg: #ececf1;
+  --control-focus: rgba(26, 122, 100, 0.16);
+  --focus-ring: rgba(26, 122, 100, 0.22);
+  --topbar-bg: var(--canvas);
+  --map-node-bg: var(--panel);
+  --ghost-bg: var(--panel);
+  --drawer-bg: #f7f7fa;
+  --drawer-runtime-bg: var(--green-soft);
+  --drawer-runtime-border: #cde4db;
+  --footer-strip: var(--panel-muted);
+  --icon-soft-bg: var(--green-soft);
+  --source-official-bg: var(--blue-soft);
+  --source-official-fg: #0a64d6;
+  --hover-row: #f4f4f8;
+  --kbd-shadow: #d8d8de;
+  --code-bg: #243033;
+  --code-fg: #e8ece9;
+  --code-border: #334044;
+  --code-muted: #8e9aa0;
+  --code-profile: #8e9aa0;
+
+  /* 字号：11 标签 / 13 正文 / 14 导航 / 15 行标题 / 17 页标题 */
+  --text-2xs: 11px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 22px;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+
+  /* 间距与控件：略松一档，窗口尺寸不动 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-page-x: 20px;
+  --sidebar-width: 180px;
+  --topbar-height: 48px;
+  --statusbar-height: 28px;
+  --row-height: 36px;
+  --control-height: 32px;
+  --control-height-sm: 32px;
+  --control-radius: 8px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23606A68' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2L4.8 8.5L9.5 3.5' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f5f5f7;
+  --muted: #a1a1a6;
+  --faint: #8e8e93;
+  --canvas: #1a1b20;
+  --panel: #2c2c32;
+  --panel-muted: #232329;
+  --line: #3a3a3c;
+  --line-strong: #48484a;
+  --line-soft: #3a3a3c;
+  --green: #3dba96;
+  --green-dark: #5fd4b0;
+  --green-bright: #3dba96;
+  --green-soft: #1b3330;
+  --accent: var(--green);
+  --amber: #e0a05a;
+  --blue: #6b9cff;
+  --blue-soft: #1a2740;
+  --orange: #e9985c;
+  --orange-soft: #3a2718;
+  --violet: #9b8ff0;
+  --violet-soft: #2a2644;
+  --red: #e0746c;
+  --red-soft: #3a1f1d;
+  --sidebar: #2c2c2e;
+  --sidebar-muted: #ebebf0;
+  --sidebar-faint: #98989d;
+  --sidebar-active: #3a3a3c;
+  --sidebar-active-ink: #f5f5f7;
+  --focus-ring: rgba(61, 186, 150, 0.28);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.22);
+  --card-shadow: var(--shadow);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --control-bg: #3a3a3c;
+  --control-focus: rgba(61, 186, 150, 0.22);
+  --on-accent: #0b1514;
+  --topbar-bg: var(--canvas);
+  --map-node-bg: var(--panel);
+  --ghost-bg: var(--panel);
+  --sidebar-width: 180px;
+  --topbar-height: 48px;
+  --statusbar-height: 28px;
+  --row-height: 36px;
+  --control-height: 32px;
+  --control-height-sm: 32px;
+  --drawer-bg: #242428;
+  --drawer-runtime-bg: #16352e;
+  --drawer-runtime-border: #2a5348;
+  --footer-strip: #232329;
+  --icon-soft-bg: #16352e;
+  --source-official-bg: #1a2740;
+  --source-official-fg: #7aa8ff;
+  --hover-row: #3a3a3c;
+  --kbd-shadow: #1c1c1e;
+  --status-running-fg: #5fd9b4;
+  --status-running-bg: #16352e;
+  --status-reconnecting-fg: #e0a05a;
+  --status-reconnecting-bg: #3a2718;
+  --status-starting-fg: #7aa8ff;
+  --status-starting-bg: #1a2740;
+  --status-idle-fg: #98989d;
+  --status-idle-bg: #3a3a3c;
+  --status-failed-fg: #f08b82;
+  --status-failed-bg: #3a1f1d;
+  --log-level-info-fg: var(--status-running-fg);
+  --log-level-warn-fg: var(--status-reconnecting-fg);
+  --log-level-error-fg: var(--status-failed-fg);
+  --log-level-debug-fg: var(--status-idle-fg);
+  --panel-gap: var(--space-4);
+  --panel-inset: var(--space-3);
+  --code-bg: #0a1011;
+  --code-fg: #c5ddd4;
+  --code-border: #1a282b;
+  --code-muted: #6f8580;
+  --code-profile: #8aa4ae;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%239AABA8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}

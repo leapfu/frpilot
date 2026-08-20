@@ -63,19 +63,25 @@ pub fn set_profile_token(
 }
 
 #[tauri::command]
-pub fn delete_profile(state: State<'_, AppState>, id: String) -> AppResult<()> {
+pub fn delete_profile(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let _ = crate::application::connection_service::stop_profile(
+        &app,
+        &state.app_data_dir,
+        &state.processes,
+        &id,
+    );
     let mut db = lock_db(&state)?;
-    profile_service::delete_profile(&mut db, &id)
+    profile_service::delete_profile(&mut db, state.credentials.as_ref(), &state.app_data_dir, &id)
 }
 
 #[tauri::command]
 pub fn list_deleted_profiles(state: State<'_, AppState>) -> AppResult<Vec<ServerProfile>> {
-    let db = lock_db(&state)?;
-    profile_service::list_deleted_profiles(&db)
-}
-
-#[tauri::command]
-pub fn restore_profile(state: State<'_, AppState>, id: String) -> AppResult<ServerProfile> {
     let mut db = lock_db(&state)?;
-    profile_service::restore_profile(&mut db, &id)
+    // Older builds soft-deleted profiles; purge leftovers and keep API empty.
+    profile_service::purge_soft_deleted_profiles(
+        &mut db,
+        state.credentials.as_ref(),
+        &state.app_data_dir,
+    )?;
+    Ok(Vec::new())
 }

@@ -397,7 +397,13 @@ mod tests {
 
         // Soft-delete profile so runtime becomes unused.
         let profiles = profile_service::list_profiles(&db).unwrap();
-        profile_service::delete_profile(&mut db, &profiles[0].id).unwrap();
+        profile_service::delete_profile(
+            &mut db,
+            &credentials,
+            dir.path(),
+            &profiles[0].id,
+        )
+        .unwrap();
 
         delete_runtime(&db, &processes, "custom-1").unwrap();
         assert!(runtime_repo::get(db.connection(), "custom-1")

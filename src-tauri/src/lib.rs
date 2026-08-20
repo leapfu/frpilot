@@ -190,6 +190,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
             });
             desktop::setup_tray(app)?;
+            desktop::setup_app_menu(app)?;
 
             let _ = application::settings_service::apply_autostart_preference(
                 app.handle(),
@@ -211,8 +212,11 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::ThemeChanged(_) => {
+                desktop::refresh_tray(window.app_handle());
+            }
+            WindowEvent::CloseRequested { api, .. } => {
                 let behavior = window
                     .try_state::<AppState>()
                     .and_then(|state| {
@@ -226,13 +230,12 @@ pub fn run() {
 
                 match behavior {
                     CloseBehavior::Quit => {
-                        if let Some(state) = window.try_state::<AppState>() {
-                            state.processes.stop_all(window.app_handle());
-                        }
+                        api.prevent_close();
+                        desktop::quit_application(window.app_handle());
                     }
                     CloseBehavior::Tray => {
                         api.prevent_close();
-                        let _ = window.hide();
+                        desktop::hide_main_window(window.app_handle());
                     }
                     CloseBehavior::Ask => {
                         api.prevent_close();
@@ -242,6 +245,7 @@ pub fn run() {
                     }
                 }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
@@ -257,7 +261,6 @@ pub fn run() {
             commands::profile::set_profile_token,
             commands::profile::delete_profile,
             commands::profile::list_deleted_profiles,
-            commands::profile::restore_profile,
             commands::proxy::list_proxies,
             commands::proxy::get_proxy,
             commands::proxy::create_proxy,
@@ -291,6 +294,30 @@ pub fn run() {
             commands::connection::nudge_connections,
             commands::updater::check_for_app_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Frpilot");
+        .build(tauri::generate_context!())
+        .expect("error while building Frpilot")
+        .run(|app, event| match event {
+            // Keep tray-only mode alive when the last window is merely hidden.
+            // Explicit quit (tray「退出」/ app.exit) passes Some(code) and still exits.
+            tauri::RunEvent::ExitRequested { api, code, .. } => {
+                if code.is_none() {
+                    if let Some(window) = app.get_webview_window("main") {
+                        if !window.is_visible().unwrap_or(true) {
+                            api.prevent_exit();
+                        }
+                    }
+                }
+            }
+            // Safety net for ⌘Q / native Quit paths that skip our menu handler.
+            tauri::RunEvent::Exit => {
+                desktop::stop_all_connections(app);
+            }
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                desktop::show_main_window(app);
+            }
+            _ => {}
+        });
 }

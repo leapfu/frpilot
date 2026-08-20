@@ -46,7 +46,7 @@ export async function getAppInfo(): Promise<AppInfo> {
   if (!isTauri()) {
     return {
       appName: "Frpilot",
-      appVersion: "0.1.0",
+      appVersion: "1.0.0",
       platform: "Browser preview",
       architecture: "web",
       tauriAvailable: false,
@@ -97,10 +97,7 @@ export async function switchProfileRuntime(
   });
 }
 
-export async function setProfileToken(
-  id: string,
-  token: string,
-): Promise<ServerProfile> {
+export async function setProfileToken(id: string, token: string): Promise<ServerProfile> {
   requireTauri();
   return invoke<ServerProfile>("set_profile_token", { id, token });
 }
@@ -110,14 +107,10 @@ export async function deleteProfile(id: string): Promise<void> {
   return invoke<void>("delete_profile", { id });
 }
 
-export async function listDeletedProfiles(): Promise<ServerProfile[]> {
+/** Purges leftover soft-deleted rows from older app builds. */
+export async function purgeSoftDeletedProfiles(): Promise<void> {
   requireTauri();
-  return invoke<ServerProfile[]>("list_deleted_profiles");
-}
-
-export async function restoreProfile(id: string): Promise<ServerProfile> {
-  requireTauri();
-  return invoke<ServerProfile>("restore_profile", { id });
+  await invoke<ServerProfile[]>("list_deleted_profiles");
 }
 
 export async function listProxies(profileId: string): Promise<ProxyRecord[]> {
@@ -130,9 +123,7 @@ export async function getProxy(id: string): Promise<ProxyRecord> {
   return invoke<ProxyRecord>("get_proxy", { id });
 }
 
-export async function createProxy(
-  request: CreateProxyRequest,
-): Promise<ProxyRecord> {
+export async function createProxy(request: CreateProxyRequest): Promise<ProxyRecord> {
   requireTauri();
   return invoke<ProxyRecord>("create_proxy", { request });
 }
@@ -186,18 +177,14 @@ export async function listOfficialReleases(): Promise<OfficialCatalog> {
   return invoke<OfficialCatalog>("list_official_releases");
 }
 
-export async function downloadOfficialRuntime(
-  version: string,
-): Promise<RuntimeRecord> {
+export async function downloadOfficialRuntime(version: string): Promise<RuntimeRecord> {
   requireTauri();
   return invoke<RuntimeRecord>("download_official_runtime", {
     request: { version },
   });
 }
 
-export async function previewProfileConfig(
-  profileId: string,
-): Promise<ConfigPreview> {
+export async function previewProfileConfig(profileId: string): Promise<ConfigPreview> {
   requireTauri();
   return invoke<ConfigPreview>("preview_profile_config", { profileId });
 }
@@ -209,9 +196,7 @@ export async function exportProfileConfig(
   return invoke<ExportConfigResult>("export_profile_config", { profileId });
 }
 
-export async function previewImportToml(
-  content: string,
-): Promise<ImportTomlPreview> {
+export async function previewImportToml(content: string): Promise<ImportTomlPreview> {
   requireTauri();
   return invoke<ImportTomlPreview>("preview_import_toml", { content });
 }
@@ -236,9 +221,7 @@ export async function verifyAndSaveProfileConfig(
   });
 }
 
-export async function listConfigBackups(
-  profileId: string,
-): Promise<ConfigBackupInfo[]> {
+export async function listConfigBackups(profileId: string): Promise<ConfigBackupInfo[]> {
   requireTauri();
   return invoke<ConfigBackupInfo[]>("list_config_backups", { profileId });
 }
@@ -273,30 +256,22 @@ export async function checkLocalPort(
   return invoke<PortCheckResult>("check_local_port", { host, port });
 }
 
-export async function runDiagnostics(
-  profileId: string,
-): Promise<DiagnosticsReport> {
+export async function runDiagnostics(profileId: string): Promise<DiagnosticsReport> {
   requireTauri();
   return invoke<DiagnosticsReport>("run_diagnostics", { profileId });
 }
 
-export async function startProfile(
-  profileId: string,
-): Promise<ConnectionSnapshot> {
+export async function startProfile(profileId: string): Promise<ConnectionSnapshot> {
   requireTauri();
   return invoke<ConnectionSnapshot>("start_profile", { profileId });
 }
 
-export async function stopProfile(
-  profileId: string,
-): Promise<ConnectionSnapshot> {
+export async function stopProfile(profileId: string): Promise<ConnectionSnapshot> {
   requireTauri();
   return invoke<ConnectionSnapshot>("stop_profile", { profileId });
 }
 
-export async function restartProfile(
-  profileId: string,
-): Promise<ConnectionSnapshot> {
+export async function restartProfile(profileId: string): Promise<ConnectionSnapshot> {
   requireTauri();
   return invoke<ConnectionSnapshot>("restart_profile", { profileId });
 }

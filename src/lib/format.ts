@@ -1,9 +1,6 @@
 import { translate, type MessageKey } from "../i18n";
 
-export function formatUptime(
-  startedAt?: string | null,
-  now = Date.now(),
-): string | null {
+export function formatUptime(startedAt?: string | null, now = Date.now()): string | null {
   if (!startedAt) {
     return null;
   }

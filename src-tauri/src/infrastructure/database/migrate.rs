@@ -81,7 +81,7 @@ INSERT INTO app_settings (id, schema_version, settings_json)
 VALUES (
     1,
     1,
-    '{"schemaVersion":1,"locale":"zh-CN","theme":"system","closeBehavior":"ask","launchAtLogin":false,"launchMinimized":false,"defaultStartDelaySeconds":0,"notifications":{"connected":true,"disconnected":true,"authFailed":true,"updateAvailable":true},"logs":{"level":"info","retentionDays":14,"maxFileSizeMb":20,"maxFilesPerProfile":5}}'
+    '{"schemaVersion":1,"locale":"zh-CN","theme":"system","closeBehavior":"tray","launchAtLogin":false,"launchMinimized":false,"defaultStartDelaySeconds":0,"notifications":{"connected":true,"disconnected":true,"authFailed":true,"updateAvailable":true},"logs":{"level":"info","retentionDays":14,"maxFileSizeMb":20,"maxFilesPerProfile":5}}'
 );
 "#;
 

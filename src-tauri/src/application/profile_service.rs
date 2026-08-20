@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+
 use uuid::Uuid;
 
 use crate::domain::credential::{CredentialKind, CredentialProvider, CredentialReference};
@@ -8,6 +11,7 @@ use crate::domain::secret::SecretString;
 use crate::error::{AppError, AppResult};
 use crate::infrastructure::credentials::CredentialStore;
 use crate::infrastructure::database::{credential_repo, profile_repo, proxy_repo, Database};
+use crate::infrastructure::paths;
 use crate::infrastructure::time::now_rfc3339;
 
 pub fn list_profiles(db: &Database) -> AppResult<Vec<ServerProfile>> {
@@ -137,36 +141,46 @@ pub fn set_profile_token(
     Ok(profile)
 }
 
-pub fn delete_profile(db: &mut Database, id: &str) -> AppResult<()> {
-    // Soft-delete only — keep credentials so undo/restore can reconnect.
-    let _profile = get_profile(db, id)?;
+pub fn delete_profile(
+    db: &mut Database,
+    credentials: &dyn CredentialStore,
+    app_data_dir: &Path,
+    id: &str,
+) -> AppResult<()> {
+    let profile = profile_repo::get_any(db.connection(), id)?
+        .ok_or_else(|| AppError::NotFound(format!("profile not found: {id}")))?;
 
     let tx = db.connection().unchecked_transaction()?;
-    proxy_repo::soft_delete_by_profile(&tx, id)?;
-    profile_repo::soft_delete(&tx, id)?;
+    proxy_repo::hard_delete_by_profile(&tx, id)?;
+    profile_repo::hard_delete(&tx, id)?;
+    if let Some(credential_id) = profile.credential_id.as_deref() {
+        credential_repo::delete(&tx, credential_id)?;
+    }
     tx.commit()?;
+
+    if let Some(credential_id) = profile.credential_id.as_deref() {
+        let _ = credentials.delete(credential_id);
+    }
+
+    let profile_dir = paths::profile_dir(app_data_dir, id);
+    if profile_dir.exists() {
+        let _ = fs::remove_dir_all(&profile_dir);
+    }
     Ok(())
 }
 
-pub fn list_deleted_profiles(db: &Database) -> AppResult<Vec<ServerProfile>> {
-    profile_repo::list_deleted(db.connection())
-}
-
-pub fn restore_profile(db: &mut Database, id: &str) -> AppResult<ServerProfile> {
-    let profile = profile_repo::get_any(db.connection(), id)?
-        .ok_or_else(|| AppError::NotFound(format!("profile not found: {id}")))?;
-    if profile.deleted_at.is_none() {
-        return Err(AppError::Validation(format!(
-            "profile is not deleted: {id}"
-        )));
+/// Remove leftover soft-deleted profiles from older app versions.
+pub fn purge_soft_deleted_profiles(
+    db: &mut Database,
+    credentials: &dyn CredentialStore,
+    app_data_dir: &Path,
+) -> AppResult<usize> {
+    let deleted = profile_repo::list_deleted(db.connection())?;
+    let count = deleted.len();
+    for profile in deleted {
+        delete_profile(db, credentials, app_data_dir, &profile.id)?;
     }
-
-    let tx = db.connection().unchecked_transaction()?;
-    proxy_repo::restore_by_profile(&tx, id)?;
-    profile_repo::restore(&tx, id)?;
-    tx.commit()?;
-
-    get_profile(db, id)
+    Ok(count)
 }
 
 fn store_token(
@@ -281,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn creates_lists_updates_and_soft_deletes_profile() {
+    fn creates_lists_updates_and_hard_deletes_profile() {
         let mut db = Database::open_in_memory().unwrap();
         let credentials = MemoryCredentialStore::new();
 
@@ -337,24 +351,49 @@ mod tests {
         )
         .unwrap();
 
-        delete_profile(&mut db, &created.id).unwrap();
-        assert!(list_profiles(&db).unwrap().is_empty());
-        assert_eq!(list_deleted_profiles(&db).unwrap().len(), 1);
-        let credential_id = created.credential_id.as_deref().unwrap();
-        assert!(!credentials
-            .get(credential_id)
-            .unwrap()
-            .expose_secret()
-            .is_empty());
+        let credential_id = created.credential_id.clone().unwrap();
+        let app_data = tempfile::tempdir().unwrap();
+        let profile_dir = paths::profile_dir(app_data.path(), &created.id);
+        fs::create_dir_all(&profile_dir).unwrap();
+        fs::write(profile_dir.join("frpc.toml"), "token = \"secret\"\n").unwrap();
 
-        let restored = restore_profile(&mut db, &created.id).unwrap();
-        assert!(restored.deleted_at.is_none());
-        assert_eq!(list_profiles(&db).unwrap().len(), 1);
-        assert!(list_deleted_profiles(&db).unwrap().is_empty());
-        assert_eq!(
-            proxy_service::list_proxies(&db, &created.id).unwrap().len(),
-            1
-        );
+        delete_profile(&mut db, &credentials, app_data.path(), &created.id).unwrap();
+        assert!(list_profiles(&db).unwrap().is_empty());
+        assert!(profile_repo::list_deleted(db.connection())
+            .unwrap()
+            .is_empty());
+        assert!(credentials.get(&credential_id).is_err());
+        assert!(!profile_dir.exists());
+    }
+
+    #[test]
+    fn purge_soft_deleted_profiles_removes_rows_and_dirs() {
+        let mut db = Database::open_in_memory().unwrap();
+        let credentials = MemoryCredentialStore::new();
+        let app_data = tempfile::tempdir().unwrap();
+
+        let created = create_profile(&db, &credentials, blank_request()).unwrap();
+        let profile_dir = paths::profile_dir(app_data.path(), &created.id);
+        fs::create_dir_all(&profile_dir).unwrap();
+        fs::write(profile_dir.join("frpc.toml"), "ok").unwrap();
+
+        db.connection()
+            .execute(
+                "UPDATE profiles SET deleted_at = ?1 WHERE id = ?2",
+                rusqlite::params!["2026-01-01T00:00:00Z", created.id],
+            )
+            .unwrap();
+
+        assert_eq!(list_profiles(&db).unwrap().len(), 0);
+        assert_eq!(profile_repo::list_deleted(db.connection()).unwrap().len(), 1);
+
+        let purged =
+            purge_soft_deleted_profiles(&mut db, &credentials, app_data.path()).unwrap();
+        assert_eq!(purged, 1);
+        assert!(profile_repo::list_deleted(db.connection())
+            .unwrap()
+            .is_empty());
+        assert!(!profile_dir.exists());
     }
 
     #[test]

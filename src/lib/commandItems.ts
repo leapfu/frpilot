@@ -48,7 +48,9 @@ function connectionActionLabel(
   }
 }
 
-export function buildCommandItems(options: BuildCommandItemsOptions): CommandPaletteItem[] {
+export function buildCommandItems(
+  options: BuildCommandItemsOptions,
+): CommandPaletteItem[] {
   const { t } = options;
   const items: CommandPaletteItem[] = [];
 

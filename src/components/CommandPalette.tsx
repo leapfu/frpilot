@@ -89,9 +89,7 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
       if (event.key === "ArrowUp") {
         event.preventDefault();
         setActiveIndex((current) =>
-          filtered.length === 0
-            ? 0
-            : (current - 1 + filtered.length) % filtered.length,
+          filtered.length === 0 ? 0 : (current - 1 + filtered.length) % filtered.length,
         );
         return;
       }
@@ -150,9 +148,7 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
               lastGroup = item.group;
               return (
                 <div key={item.id}>
-                  {showGroup && (
-                    <div className="command-palette-group">{item.group}</div>
-                  )}
+                  {showGroup && <div className="command-palette-group">{item.group}</div>}
                   <button
                     type="button"
                     role="option"
@@ -182,11 +178,4 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
       </div>
     </div>
   );
-}
-
-export function commandPaletteShortcut(): string {
-  if (typeof navigator === "undefined") {
-    return "⌘K";
-  }
-  return /Mac|iPhone|iPod|iPad/i.test(navigator.platform) ? "⌘K" : "Ctrl+K";
 }

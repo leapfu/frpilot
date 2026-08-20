@@ -1,8 +1,6 @@
 import type { ThemePreference } from "../types/domain";
 
-export function normalizeTheme(
-  value: string | null | undefined,
-): ThemePreference {
+export function normalizeTheme(value: string | null | undefined): ThemePreference {
   if (value === "dark" || value === "light" || value === "system") {
     return value;
   }
@@ -14,9 +12,7 @@ export function resolveTheme(preference: ThemePreference): "light" | "dark" {
     return preference;
   }
   if (typeof window !== "undefined" && window.matchMedia) {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
   return "light";
 }

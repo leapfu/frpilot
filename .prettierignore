@@ -1,0 +1,9 @@
+dist
+src-tauri/target
+node_modules
+package-lock.json
+*.lock
+branding
+*.png
+*.ico
+*.icns

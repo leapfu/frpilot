@@ -21,3 +21,11 @@ pub fn insert(conn: &Connection, credential: &CredentialReference) -> AppResult<
     )?;
     Ok(())
 }
+
+pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
+    conn.execute(
+        "DELETE FROM credential_references WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(())
+}

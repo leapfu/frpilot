@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::domain::official::is_recommended_frpc_version;
 use crate::domain::runtime::{RuntimeRecord, RuntimeSource, VerificationState};
 use crate::error::{AppError, AppResult};
 
@@ -132,6 +133,14 @@ pub fn find_recommended(conn: &Connection) -> AppResult<Option<RuntimeRecord>> {
         )
         .optional()?
     {
+        return Ok(Some(runtime));
+    }
+
+    let installed = list(conn)?;
+    if let Some(runtime) = installed.into_iter().find(|item| {
+        item.verification_state == VerificationState::Verified
+            && is_recommended_frpc_version(&item.version)
+    }) {
         return Ok(Some(runtime));
     }
 

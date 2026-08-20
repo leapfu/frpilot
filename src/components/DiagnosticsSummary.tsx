@@ -1,25 +1,6 @@
 import type { DiagnosticsReport } from "../types/domain";
 import { useLocale, useT } from "../i18n";
-
-export function nextStepHints(report: DiagnosticsReport | null): string[] {
-  if (!report) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const steps: string[] = [];
-  for (const check of report.checks) {
-    if (check.status !== "fail" && check.status !== "warn") {
-      continue;
-    }
-    const hint = check.fixHint?.trim();
-    if (!hint || seen.has(hint)) {
-      continue;
-    }
-    seen.add(hint);
-    steps.push(hint);
-  }
-  return steps;
-}
+import { nextStepHints } from "../lib/diagnosticsHints";
 
 export function DiagnosticsSummary({
   report,
@@ -50,11 +31,19 @@ export function DiagnosticsSummary({
               ? t("diagnostics.allPassed")
               : t("diagnostics.failWarnCount", { fail: failCount, warn: warnCount })}
           </strong>
-          <span>{t("diagnostics.finishedAt", { datetime: new Date(report.finishedAt).toLocaleString(locale) })}</span>
+          <span>
+            {t("diagnostics.finishedAt", {
+              datetime: new Date(report.finishedAt).toLocaleString(locale),
+            })}
+          </span>
         </div>
       </div>
       {steps.length > 0 && (
-        <div className="diagnostics-next-steps" role="region" aria-label={t("diagnostics.nextStepsAria")}>
+        <div
+          className="diagnostics-next-steps"
+          role="region"
+          aria-label={t("diagnostics.nextStepsAria")}
+        >
           <strong>{t("diagnostics.nextSteps")}</strong>
           <ol>
             {steps.map((step) => (
@@ -78,7 +67,7 @@ export function DiagnosticsSummary({
                   className="secondary-button compact"
                   onClick={onOpenRuntimes}
                 >
-                  {t("diagnostics.goRuntimes")}
+                  {t("common.goInstallRuntime")}
                 </button>
               )}
               {onOpenLogs && (
@@ -97,4 +86,3 @@ export function DiagnosticsSummary({
     </>
   );
 }
-

@@ -185,13 +185,10 @@ pub fn runtime_summary(
         platform: runtime.platform.clone(),
         architecture: runtime.architecture.clone(),
         verified: runtime.verification_state.as_str() == "verified",
-        recommended: matches!(
-            runtime.source,
-            crate::domain::runtime::RuntimeSource::Bundled
-        ) || (matches!(
-            runtime.source,
-            crate::domain::runtime::RuntimeSource::Official
-        ) && runtime.version == "0.70.1"),
+        recommended: crate::domain::official::is_recommended_runtime(
+            &runtime.source,
+            &runtime.version,
+        ),
         profile_count,
         size: format_size(size_bytes),
         size_bytes,
