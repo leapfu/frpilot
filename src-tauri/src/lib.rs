@@ -312,6 +312,8 @@ pub fn run() {
             tauri::RunEvent::Exit => {
                 desktop::stop_all_connections(app);
             }
+            // macOS Dock icon click when no windows are visible.
+            #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen {
                 has_visible_windows: false,
                 ..
