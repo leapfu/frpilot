@@ -71,7 +71,12 @@ pub fn delete_profile(app: AppHandle, state: State<'_, AppState>, id: String) ->
         &id,
     );
     let mut db = lock_db(&state)?;
-    profile_service::delete_profile(&mut db, state.credentials.as_ref(), &state.app_data_dir, &id)
+    profile_service::delete_profile(
+        &mut db,
+        state.credentials.as_ref(),
+        &state.app_data_dir,
+        &id,
+    )
 }
 
 #[tauri::command]

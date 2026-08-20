@@ -170,13 +170,7 @@ pub fn setup_app_menu(app: &App) -> tauri::Result<()> {
         .try_state::<AppState>()
         .map(|state| current_locale(&state))
         .unwrap_or_default();
-    let show = MenuItem::with_id(
-        app,
-        "app_show",
-        t(locale, "tray.show"),
-        true,
-        None::<&str>,
-    )?;
+    let show = MenuItem::with_id(app, "app_show", t(locale, "tray.show"), true, None::<&str>)?;
     let quit = MenuItem::with_id(
         app,
         "app_quit",

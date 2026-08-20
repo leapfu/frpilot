@@ -27,9 +27,7 @@ pub(crate) fn next_reservation_generation(existing_generation: Option<u64>) -> u
 ///
 /// Keeps a `Starting` reservation's generation; otherwise bumps so stale
 /// exit/health watchers exit on reconnect.
-pub(crate) fn resolve_spawn_generation(
-    existing: Option<(ProcessState, u64, bool)>,
-) -> u64 {
+pub(crate) fn resolve_spawn_generation(existing: Option<(ProcessState, u64, bool)>) -> u64 {
     match existing {
         Some((ProcessState::Starting, generation, false)) => generation,
         Some((_, generation, _)) => generation.saturating_add(1),
@@ -179,4 +177,3 @@ mod tests {
         assert_eq!(resolve_spawn_generation(None), 1);
     }
 }
-

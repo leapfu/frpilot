@@ -385,10 +385,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(list_profiles(&db).unwrap().len(), 0);
-        assert_eq!(profile_repo::list_deleted(db.connection()).unwrap().len(), 1);
+        assert_eq!(
+            profile_repo::list_deleted(db.connection()).unwrap().len(),
+            1
+        );
 
-        let purged =
-            purge_soft_deleted_profiles(&mut db, &credentials, app_data.path()).unwrap();
+        let purged = purge_soft_deleted_profiles(&mut db, &credentials, app_data.path()).unwrap();
         assert_eq!(purged, 1);
         assert!(profile_repo::list_deleted(db.connection())
             .unwrap()

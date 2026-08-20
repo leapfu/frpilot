@@ -20,8 +20,8 @@ use crate::infrastructure::time::now_rfc3339;
 pub use policy::is_permanent_failure_message;
 
 use events::emit_state;
-use types::{LaunchSpec, ManagedProcess, STOP_TIMEOUT};
 use types::next_reservation_generation;
+use types::{LaunchSpec, ManagedProcess, STOP_TIMEOUT};
 
 pub struct ProcessRegistry {
     pub(crate) inner: Mutex<HashMap<String, ManagedProcess>>,
@@ -153,9 +153,7 @@ impl ProcessRegistry {
                     return Ok(existing.to_snapshot());
                 }
             }
-            let generation = guard
-                .get(profile_id)
-                .map(|process| process.generation);
+            let generation = guard.get(profile_id).map(|process| process.generation);
             let generation = next_reservation_generation(generation);
             if let Some(existing) = guard.get_mut(profile_id) {
                 existing.cancel_reconnect = true;

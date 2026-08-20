@@ -13,9 +13,8 @@ use super::events::{emit_metrics, emit_state};
 use super::log::spawn_log_reader;
 use super::policy::{is_permanent_failure_message, reconnect_delay, should_count_as_crash};
 use super::types::{
-    resolve_spawn_generation, LaunchSpec, ManagedProcess, ReconnectDecision,
-    HEALTH_CHECK_INTERVAL, HEALTH_GRACE, LATENCY_INTERVAL, MAX_CONSECUTIVE_CRASHES, STABLE_RUNTIME,
-    WAKE_CONFIRM_DELAY,
+    resolve_spawn_generation, LaunchSpec, ManagedProcess, ReconnectDecision, HEALTH_CHECK_INTERVAL,
+    HEALTH_GRACE, LATENCY_INTERVAL, MAX_CONSECUTIVE_CRASHES, STABLE_RUNTIME, WAKE_CONFIRM_DELAY,
 };
 use super::ProcessRegistry;
 
